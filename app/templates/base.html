@@ -67,6 +67,12 @@
       <button class="burger" onclick="document.getElementById('sidebar').classList.toggle('open')">☰</button>
       <div class="topbar-title">{% block pagetitle %}{% endblock %}</div>
       <div class="topbar-right">
+        {% if current_user %}
+        <form class="topbar-search" method="get" action="{{ url_for('dashboard.projects_list') }}">
+          <input type="search" name="q" placeholder="{{ t('nav.search') }}"
+                 value="{{ request.args.get('q', '') }}">
+        </form>
+        {% endif %}
         <span class="engine-badge" title="{{ t('common.ai_note') }}">⚙ {{ t('common.engine') }}</span>
         {% if current_user %}
         <span class="avatar sm">{{ current_user['name'][:1]|upper }}</span>

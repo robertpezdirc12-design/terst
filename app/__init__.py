@@ -1,4 +1,5 @@
 """Margin Radar — Flask application factory."""
+import hmac
 import os
 import secrets
 
@@ -26,6 +27,7 @@ def create_app(test_config=None):
         UPLOAD_FOLDER=os.environ.get("UPLOAD_FOLDER") or os.path.join(STORAGE_DIR, "uploads"),
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
+        CSRF_ENABLED=True,
     )
     if test_config:
         app.config.update(test_config)
@@ -65,16 +67,41 @@ def create_app(test_config=None):
         g.lang = lang
         g.t = translate(lang)
 
+    # ---- CSRF: issue a per-session token, validate every POST ----
+    @app.before_request
+    def ensure_csrf_token():
+        if "csrf_token" not in session:
+            session["csrf_token"] = secrets.token_hex(32)
+
     @app.context_processor
     def inject_globals():
         from . import charts
         return {"t": g.t, "lang": g.lang, "LANGS": LANGS, "charts": charts,
+                "csrf_token": session.get("csrf_token", ""),
                 "current_user": getattr(g, "user", None)}
 
     from .auth import load_user
     app.before_request(load_user)
 
+    @app.before_request
+    def csrf_protect():
+        """Reject POSTs without a valid session-bound CSRF token.
+        The Stripe webhook is exempt — it authenticates via signature."""
+        if request.method != "POST" or not app.config.get("CSRF_ENABLED", True):
+            return None
+        if request.endpoint == "billing.webhook":
+            return None
+        expected = session.get("csrf_token", "")
+        provided = request.form.get("csrf_token") or request.headers.get("X-CSRF-Token", "")
+        if not expected or not provided or not hmac.compare_digest(expected, provided):
+            return render_csrf_error()
     return app
+
+
+def render_csrf_error():
+    from flask import render_template
+    return render_template("error.html", code=400,
+                           message="CSRF validation failed. Please reload and try again."), 400
 
 
 def _seed_if_empty(app):

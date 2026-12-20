@@ -13,6 +13,7 @@
   <div class="card-title">{{ t('an.upload_title') }}</div>
   <p class="muted">{{ t('an.upload_sub') }}</p>
   <form method="post" enctype="multipart/form-data" class="upload-zone">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <div style="font-size:30px">📎</div>
     <strong>{{ t('doc.upload') }}</strong>
     <input type="file" name="file" accept=".csv,.txt,.json" required>
@@ -41,6 +42,7 @@
       </div>
       <form method="post" action="{{ url_for('documents.delete', did=d.id) }}"
             onsubmit="return confirm('{{ t('proj.confirm_delete') }}')">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <button class="btn sm danger" type="submit">{{ t('doc.delete') }}</button>
       </form>
     </div>

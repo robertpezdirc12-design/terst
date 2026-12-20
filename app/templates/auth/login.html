@@ -14,6 +14,7 @@
       {% for cat, msg in messages %}<div class="flash {{ cat }}" style="margin-bottom:10px">{{ msg }}</div>{% endfor %}
     {% endwith %}
     <form method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <label class="field"><span>{{ t('auth.email') }}</span>
         <input type="email" name="email" required autocomplete="email" placeholder="you@company.si">
       </label>

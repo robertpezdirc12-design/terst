@@ -8,6 +8,7 @@
 </div>
 <div class="card" style="max-width:760px">
   <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <div class="form-row">
       <label class="field"><span>{{ t('proj.name') }} *</span>
         <input type="text" name="name" required value="{{ project['name'] if project else '' }}">
@@ -62,6 +63,7 @@
   <form method="post" action="{{ url_for('dashboard.project_delete', pid=project.id) }}"
         style="display:inline;margin-left:10px"
         onsubmit="return confirm('{{ t('proj.confirm_delete') }}')">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <button class="btn danger" type="submit">{{ t('proj.delete') }}</button>
   </form>
   {% endif %}

@@ -29,6 +29,35 @@ TIERS = {
                                             "bill.biz.p3", "bill.biz.p4"]},
 }
 
+# Enforced entitlements (checked server-side on every relevant action)
+LIMITS = {
+    "starter": {"max_projects": 10, "can_upload_documents": False},
+    "professional": {"max_projects": None, "can_upload_documents": True},
+    "business": {"max_projects": None, "can_upload_documents": True},
+}
+
+
+def current_tier(db, company_id):
+    row = db.execute(
+        "SELECT tier FROM subscriptions WHERE company_id = ?", (company_id,)
+    ).fetchone()
+    return row["tier"] if row else "starter"
+
+
+def limits_for(db, company_id):
+    return LIMITS.get(current_tier(db, company_id), LIMITS["starter"])
+
+
+def can_create_project(db, company_id):
+    """Return (allowed, current_count, max_or_None)."""
+    lim = limits_for(db, company_id)["max_projects"]
+    n = db.execute(
+        "SELECT COUNT(*) AS n FROM projects WHERE company_id = ?", (company_id,)
+    ).fetchone()["n"]
+    if lim is None or n < lim:
+        return True, n, lim
+    return False, n, lim
+
 
 def stripe_configured():
     """True only when real Stripe credentials are present."""

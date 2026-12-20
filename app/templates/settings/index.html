@@ -8,6 +8,7 @@
   <div class="card">
     <div class="card-title">{{ t('set.company') }}</div>
     <form method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <input type="hidden" name="form" value="company">
       <label class="field"><span>{{ t('set.company_name') }}</span>
         <input type="text" name="company_name" value="{{ company['name'] }}" required></label>
@@ -23,6 +24,7 @@
   <div class="card">
     <div class="card-title">{{ t('set.profile') }}</div>
     <form method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <input type="hidden" name="form" value="profile">
       <label class="field"><span>{{ t('auth.name') }}</span>
         <input type="text" name="name" value="{{ current_user['name'] }}" required></label>
@@ -43,11 +45,13 @@
   <div class="card-title">{{ t('set.sample') }}</div>
   <p class="muted">{{ t('landing.sample.sub') }}</p>
   <form method="post" style="display:inline">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="form" value="sample">
     <button class="btn" type="submit">{{ t('set.load_sample') }}</button>
   </form>
   <form method="post" style="display:inline;margin-left:10px"
         onsubmit="return confirm('{{ t('set.confirm_delete') }}?')">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="form" value="sample">
     <input type="hidden" name="reset" value="1">
     <button class="btn danger" type="submit">{{ t('set.reset') }}</button>

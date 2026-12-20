@@ -21,10 +21,12 @@
       <button class="btn block" disabled>{{ t('bill.current') }}</button>
     {% elif stripe_ok %}
       <form method="post" action="{{ url_for('billing.checkout', tier=key) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <button class="btn primary block" type="submit">{{ t('bill.choose') }}</button>
       </form>
     {% else %}
       <form method="post" action="{{ url_for('billing.switch', tier=key) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <button class="btn block" type="submit">{{ t('bill.choose') }} *</button>
       </form>
     {% endif %}
