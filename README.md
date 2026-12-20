@@ -42,7 +42,8 @@ Required production environment variables:
 | `SECRET_KEY` | Stable Flask session signing key |
 | `DATABASE_URL` | PostgreSQL connection string for durable records |
 | `AI_API_KEY` | Optional AI document summaries; each upload still requires explicit user consent |
-| `AI_API_BASE_URL`, `AI_MODEL` | Optional compatible AI endpoint and model override |
+| `AI_PROVIDER` | `openai` (default) or `gemini`; choose the service matching the API key |
+| `AI_BASE_URL`, `AI_MODEL` | Optional provider endpoint and model override; Gemini defaults to `gemini-2.5-flash` |
 | `STRIPE_SECRET_KEY` | Stripe API access (not currently configured) |
 | `STRIPE_WEBHOOK_SECRET` | Verify Stripe subscription webhooks |
 | `STRIPE_PRICE_STARTER` | Stripe recurring price ID |
