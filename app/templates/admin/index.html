@@ -17,6 +17,18 @@
     <div class="value">{{ '%.0f'|format(leakage) }} €</div></div>
 </div>
 
+<div class="grid grid-kpi">
+  <div class="kpi"><div class="label">{{ t('an.findings') }}</div>
+    <div class="value">{{ n_findings }}</div></div>
+  <div class="kpi"><div class="label">{{ t('an.severity.critical') }}</div>
+    <div class="value" style="color:var(--red)">{{ n_critical }}</div></div>
+  <div class="kpi"><div class="label">{{ t('adm.docs') }}</div>
+    <div class="value">{{ n_docs }}</div></div>
+  <div class="kpi"><div class="label">{{ t('common.engine') }}</div>
+    <div class="value" style="font-size:18px;color:var(--accent)">100%</div>
+    <div class="delta">{{ t('common.ai_note') }}</div></div>
+</div>
+
 <div class="grid grid-2 mt">
   <div class="card">
     <div class="card-title">{{ t('adm.users') }}</div>
@@ -59,16 +71,18 @@
       <div class="card-title">{{ t('adm.companies') }}</div>
       <table>
         <thead><tr><th>{{ t('set.company_name') }}</th><th>Owner</th>
-          <th>{{ t('nav.billing') }}</th></tr></thead>
+          <th>{{ t('nav.billing') }}</th>
+          <th>{{ t('adm.platform_leakage') }}</th></tr></thead>
         <tbody>
         {% for c in companies %}
         <tr>
           <td><strong>{{ c.name }}</strong></td>
           <td class="muted">{{ c.owner_name }}</td>
           <td><span class="badge tier">{{ c.tier or '—' }}</span></td>
+          <td class="num">{{ '%.0f'|format(per_company.get(c.id, 0)) }} €</td>
         </tr>
         {% else %}
-        <tr><td colspan="3" class="faint">{{ t('common.none') }}</td></tr>
+        <tr><td colspan="4" class="faint">{{ t('common.none') }}</td></tr>
         {% endfor %}
         </tbody>
       </table>

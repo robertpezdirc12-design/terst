@@ -1,4 +1,10 @@
-"""Pytest fixtures for Margin Radar."""
+"""Pytest fixtures for Margin Radar.
+
+By default every test gets a fresh SQLite file.  Set TEST_DATABASE_URL to a
+PostgreSQL connection string (e.g. a local pgserver instance) to run the
+entire suite against real Postgres instead — the schema is dropped and
+recreated before each test.
+"""
 import os
 import sys
 
@@ -11,18 +17,32 @@ from app.db import get_db           # noqa: E402
 from app.sample import load_sample  # noqa: E402
 from werkzeug.security import generate_password_hash  # noqa: E402
 
+PG_URL = os.environ.get("TEST_DATABASE_URL", "")
+
+
+def _reset_pg_schema(url):
+    """Drop and recreate the public schema so each test starts clean."""
+    import psycopg
+    with psycopg.connect(url, autocommit=True) as conn:
+        conn.execute("DROP SCHEMA public CASCADE")
+        conn.execute("CREATE SCHEMA public")
+
 
 @pytest.fixture()
 def app(tmp_path):
     # CSRF is disabled for business-logic tests; tests/test_security.py
     # runs its own app with CSRF enabled.
-    app = create_app({
+    cfg = {
         "TESTING": True,
         "DATABASE": os.path.join(tmp_path, "test.db"),
         "UPLOAD_FOLDER": os.path.join(tmp_path, "uploads"),
         "SECRET_KEY": "test",
         "CSRF_ENABLED": False,
-    })
+    }
+    if PG_URL:
+        _reset_pg_schema(PG_URL)
+        cfg["DATABASE_URL"] = PG_URL
+    app = create_app(cfg)
     yield app
 
 

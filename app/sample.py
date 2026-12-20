@@ -216,10 +216,10 @@ def load_sample(db, company_id, reset=False):
             """INSERT INTO projects
                (company_id, name, client, type, status, quoted_amount,
                 estimated_hours, estimated_material_cost, start_date, end_date)
-               VALUES (?,?,?,?,?,?,?,?,?,?)""",
+               VALUES (?,?,?,?,?,?,?,?,?,?) RETURNING id""",
             (company_id, name, client, ptype, status, quoted, ehrs, emat, start, end),
         )
-        pids.append(cur.lastrowid)
+        pids.append(cur.fetchone()["id"])
 
     for (pi, desc, dt, hrs, worker, rate, billable, invoiced) in SAMPLE_WORK:
         db.execute(
@@ -263,17 +263,17 @@ def seed_all(db):
     if n:
         return False
 
-    cur = db.execute(
-        "INSERT INTO users (email, password_hash, name, role, lang) VALUES (?,?,?,?,?)",
+    uid = db.execute(
+        "INSERT INTO users (email, password_hash, name, role, lang)"
+        " VALUES (?,?,?,?,?) RETURNING id",
         (DEMO_EMAIL, generate_password_hash(DEMO_PASSWORD), "Demo Uporabnik",
          "user", "sl"),
-    )
-    uid = cur.lastrowid
-    cur = db.execute(
-        "INSERT INTO companies (owner_id, name, industry) VALUES (?,?,?)",
+    ).fetchone()["id"]
+    cid = db.execute(
+        "INSERT INTO companies (owner_id, name, industry) VALUES (?,?,?)"
+        " RETURNING id",
         (uid, "Montaža d.o.o.", "construction"),
-    )
-    cid = cur.lastrowid
+    ).fetchone()["id"]
     db.execute(
         "INSERT INTO subscriptions (company_id, tier) VALUES (?, 'professional')",
         (cid,),

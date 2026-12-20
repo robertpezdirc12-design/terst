@@ -9,12 +9,14 @@ from app.sample import load_sample
 def seeded(db):
     """Company id with full sample data."""
     uid = db.execute(
-        "INSERT INTO users (email, password_hash, name) VALUES (?,?,?)",
+        "INSERT INTO users (email, password_hash, name) VALUES (?,?,?)"
+        " RETURNING id",
         ("c@t.si", "x", "C"),
-    ).lastrowid
+    ).fetchone()["id"]
     cid = db.execute(
-        "INSERT INTO companies (owner_id, name) VALUES (?,?)", (uid, "Co")
-    ).lastrowid
+        "INSERT INTO companies (owner_id, name) VALUES (?,?) RETURNING id",
+        (uid, "Co"),
+    ).fetchone()["id"]
     load_sample(db, cid)
     return cid
 
@@ -144,18 +146,20 @@ def test_summary_kpis(db, seeded):
 def test_no_leaks_on_clean_project(db):
     """A perfectly billed healthy project yields no findings."""
     uid = db.execute(
-        "INSERT INTO users (email, password_hash, name) VALUES (?,?,?)",
+        "INSERT INTO users (email, password_hash, name) VALUES (?,?,?)"
+        " RETURNING id",
         ("clean@t.si", "x", "C"),
-    ).lastrowid
+    ).fetchone()["id"]
     cid = db.execute(
-        "INSERT INTO companies (owner_id, name) VALUES (?,?)", (uid, "Clean")
-    ).lastrowid
+        "INSERT INTO companies (owner_id, name) VALUES (?,?) RETURNING id",
+        (uid, "Clean"),
+    ).fetchone()["id"]
     pid = db.execute(
         """INSERT INTO projects (company_id, name, quoted_amount, estimated_hours,
                                  estimated_material_cost, status)
-           VALUES (?, 'Healthy', 1000, 20, 100, 'completed')""",
+           VALUES (?, 'Healthy', 1000, 20, 100, 'completed') RETURNING id""",
         (cid,),
-    ).lastrowid
+    ).fetchone()["id"]
     # 10 h @ 40 = 400 labor; material 100; expense 100 -> cost 600; invoice 1000
     db.execute(
         """INSERT INTO work_entries (project_id, description, date, hours,
@@ -195,3 +199,35 @@ def test_no_invented_numbers(db, seeded):
                 (seeded, f.project_id),
             ).fetchone()["s"]
             assert f.amount == pytest.approx(s, rel=0.01), f.id
+
+
+def test_no_duplicate_findings(db, seeded):
+    """The scan must never list the same money twice (dedup contract)."""
+    findings = run_scan(db, seeded)
+    # project findings: (project, amount) is unique by contract
+    keys = [(f.project_id, round(f.amount, 2))
+            for f in findings if f.project_id is not None]
+    assert len(keys) == len(set(keys)), f"duplicate findings: {keys}"
+    # no exact repeats anywhere (title + project + amount)
+    full = [(f.title_key, f.project_id, round(f.amount, 2))
+            for f in findings]
+    assert len(full) == len(set(full)), f"repeated findings: {full}"
+    # running the scan twice yields the same set (deterministic)
+    again = run_scan(db, seeded)
+    assert [(f.title_key, f.project_id, round(f.amount, 2)) for f in again] \
+        == full
+
+
+def test_no_guaranteed_savings_wording():
+    """UI copy must frame amounts as estimates, never as guaranteed money."""
+    from app.i18n import TABLES
+    for lang, strings in TABLES.items():
+        for key in ("an.total_recoverable", "dash.recoverable",
+                    "rep.recoverable", "an.estimate_note"):
+            assert key in strings, (lang, key)
+        joined = " ".join(strings[k] for k in
+                          ("an.total_recoverable", "dash.recoverable",
+                           "rep.recoverable"))
+        low = joined.lower()
+        assert "guaranteed" not in low, (lang, joined)
+        assert "saveable" not in low, (lang, joined)

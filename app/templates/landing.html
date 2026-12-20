@@ -45,15 +45,21 @@
       <p class="mt"><a class="btn primary" href="{{ url_for('auth.register') }}">{{ t('landing.cta') }}</a></p>
     </div>
     <div>
+      {% if demo %}
       <div class="card" style="margin:0">
         <div class="card-title">{{ t('an.total_recoverable') }}</div>
-        <div style="font-size:38px;font-weight:800;color:var(--red)">€ 3.284,00</div>
-        <div class="faint">{{ t('an.findings') }}: 7 · {{ t('an.severity.critical') }}: 4</div>
+        <div style="font-size:38px;font-weight:800;color:var(--red)">€ {{ '%.2f'|format(demo.total) }}</div>
+        <div class="faint">{{ t('landing.demo_note') }}</div>
+        <div class="faint">{{ t('an.findings') }}: {{ demo.n }} · {{ t('an.severity.critical') }}: {{ demo.crit }}</div>
+        {% if demo.top %}
         <div class="calc-box" style="margin-bottom:0">
-          quote 2.000 € − cost 2.350 € = <b>350 € loss</b><br>
-          21 h × 30 €/h = <b>630 € unbilled</b>
+          <b>{{ t(demo.top.title_key) }}</b> · {{ demo.top.project_name }}<br>
+          ∑ {{ t(demo.top.calc_key, **demo.top.calc_params) }}
         </div>
+        {% endif %}
+        <p class="faint" style="margin:10px 0 0">{{ t('an.estimate_note') }}</p>
       </div>
+      {% endif %}
     </div>
   </div>
 </section>
