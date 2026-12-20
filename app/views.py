@@ -720,6 +720,18 @@ def index():
                     os.remove(tmp_path)
                 except OSError:
                     current_app.logger.warning("Temporary upload cleanup failed")
+        if request.form.get("ai_consent") == "yes":
+            from .ai import ai_analyze, ai_configured
+            if ai_configured():
+                excerpts = summary_data.get("items") or []
+                excerpt_text = "\n".join(
+                    item if isinstance(item, str)
+                    else json.dumps(item, ensure_ascii=False, default=str)
+                    for item in excerpts
+                )
+                ai_result = ai_analyze(excerpt_text)
+                if ai_result.get("available") and ai_result.get("summary"):
+                    summary_data["ai_summary"] = ai_result["summary"]
         kind = ("invoice" if "invoice" in f.filename.lower() or "racun" in f.filename.lower()
                 or "račun" in f.filename.lower() or ext == ".pdf"
                 else "spreadsheet" if ext in (".csv", ".xlsx", ".xlsm")
@@ -747,7 +759,9 @@ def index():
         except json.JSONDecodeError:
             s = {}
         parsed.append((d, s))
-    return render_template("documents/index.html", docs=parsed, company=company)
+    from .ai import ai_configured
+    return render_template("documents/index.html", docs=parsed, company=company,
+                           ai_ready=ai_configured())
 
 
 @documents_bp.route("/<int:did>/download")

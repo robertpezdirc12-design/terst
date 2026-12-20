@@ -160,6 +160,34 @@ def test_uploaded_bytes_persist_and_download(seeded_client):
     assert downloaded.headers["X-Content-Type-Options"] == "nosniff"
 
 
+def test_optional_ai_summary_requires_explicit_consent(seeded_client, monkeypatch):
+    from app.db import get_db
+    monkeypatch.setenv("AI_API_KEY", "test-key")
+    called = []
+    def fake_summary(text):
+        called.append(text)
+        return {"available": True, "summary": "Only the document facts are summarized."}
+    monkeypatch.setattr("app.ai.ai_analyze", fake_summary)
+
+    seeded_client.post("/documents/", data={
+        "file": (io.BytesIO(b"item,amount\nTile,123\n"), "no_consent.csv"),
+    }, content_type="multipart/form-data", follow_redirects=True)
+    assert not called
+
+    response = seeded_client.post("/documents/", data={
+        "ai_consent": "yes",
+        "file": (io.BytesIO(b"item,amount\nTile,123\n"), "consented.csv"),
+    }, content_type="multipart/form-data", follow_redirects=True)
+    assert response.status_code == 200
+    assert "Only the document facts are summarized." in response.get_data(as_text=True)
+    assert len(called) == 1 and "Tile" in called[0]
+    with seeded_client.application.app_context():
+        row = get_db().execute(
+            "SELECT summary FROM documents WHERE filename='consented.csv'"
+        ).fetchone()
+        assert '"ai_summary"' in row["summary"]
+
+
 def test_pdf_counts_as_invoice_kind(seeded_client):
     pdf = _minimal_pdf(["Invoice", "Total: 100,00 EUR"])
     seeded_client.post("/documents/", data={
