@@ -57,15 +57,15 @@ def register():
         else:
             db = get_db()
             try:
-                cur = db.execute(
-                    "INSERT INTO users (email, password_hash, name, lang) VALUES (?, ?, ?, ?)",
+                uid = db.execute(
+                    "INSERT INTO users (email, password_hash, name, lang)"
+                    " VALUES (?, ?, ?, ?) RETURNING id",
                     (email, generate_password_hash(password), name, g.lang),
-                )
-                uid = cur.lastrowid
-                db.execute(
-                    "INSERT INTO companies (owner_id, name) VALUES (?, ?)", (uid, company)
-                )
-                cid = db.execute("SELECT last_insert_rowid() AS id").fetchone()["id"]
+                ).fetchone()["id"]
+                cid = db.execute(
+                    "INSERT INTO companies (owner_id, name) VALUES (?, ?)"
+                    " RETURNING id", (uid, company)
+                ).fetchone()["id"]
                 db.execute("INSERT INTO subscriptions (company_id) VALUES (?)", (cid,))
                 db.commit()
             except db.IntegrityError:

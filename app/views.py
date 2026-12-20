@@ -37,7 +37,33 @@ def t(key, **kwargs):
 
 @main_bp.route("/")
 def index():
-    return render_template("landing.html")
+    """Landing page.
+
+    The scanner-preview card renders REAL numbers from the demo sample
+    company (never hardcoded figures) and is explicitly labelled as sample
+    data.  If the demo has not been seeded yet, the card is hidden.
+    """
+    db = get_db()
+    demo = None
+    try:
+        from .engine import run_scan
+        from .sample import DEMO_EMAIL
+        row = db.execute(
+            "SELECT id FROM companies WHERE owner_id="
+            "(SELECT id FROM users WHERE email=?)", (DEMO_EMAIL,),
+        ).fetchone()
+        if row:
+            findings = run_scan(db, row["id"])
+            top = max(findings, key=lambda f: f.amount) if findings else None
+            demo = {
+                "total": sum(f.amount for f in findings),
+                "n": len(findings),
+                "crit": sum(1 for f in findings if f.severity == "critical"),
+                "top": top,
+            }
+    except Exception:
+        demo = None  # engine/db not ready — hide the card, never fabricate
+    return render_template("landing.html", demo=demo)
 
 
 # ---------------------------------------------------------------- dashboard
@@ -52,7 +78,7 @@ def index():
 
     months = db.execute(
         """
-        SELECT strftime('%Y-%m', i.date) AS ym, SUM(i.amount) AS amt
+        SELECT substr(i.date, 1, 7) AS ym, SUM(i.amount) AS amt
         FROM invoices i JOIN projects p ON p.id = i.project_id
         WHERE p.company_id = ?
         GROUP BY ym ORDER BY ym DESC LIMIT 12
@@ -117,11 +143,11 @@ def project_new():
             flash(t("bill.limit.projects", limit=lim), "error")
             return redirect(url_for("billing.index"))
         try:
-            cur = db.execute(
+            pid = db.execute(
                 """INSERT INTO projects
                    (company_id, name, client, type, status, quoted_amount,
                     estimated_hours, estimated_material_cost, start_date, end_date)
-                   VALUES (?,?,?,?,?,?,?,?,?,?)""",
+                   VALUES (?,?,?,?,?,?,?,?,?,?) RETURNING id""",
                 (company["id"],
                  request.form.get("name", "").strip() or "Untitled",
                  request.form.get("client", "").strip(),
@@ -132,10 +158,10 @@ def project_new():
                  float(request.form.get("estimated_material_cost") or 0),
                  request.form.get("start_date") or None,
                  request.form.get("end_date") or None),
-            )
+            ).fetchone()["id"]
             db.commit()
             flash(t("proj.created"), "success")
-            return redirect(url_for("dashboard.project_detail", pid=cur.lastrowid))
+            return redirect(url_for("dashboard.project_detail", pid=pid))
         except ValueError:
             flash("Invalid number format.", "error")
     return render_template("projects/form.html", project=None, company=company)
@@ -361,14 +387,133 @@ def export():
 
 # ---------------------------------------------------------------- documents
 
-ALLOWED_EXT = {".csv", ".txt", ".json"}
+ALLOWED_EXT = {".csv", ".txt", ".json", ".pdf", ".xlsx", ".xlsm"}
+
+_AMOUNT_RE = re.compile(
+    r"(\d[\d.,\s]*)\s*(?:€|EUR)|€\s*(\d[\d.,\s]*)|(\d[\d.,\s]*)\s*EUR"
+)
+
+
+def _parse_amount(raw):
+    """Parse a numeric string in either English or European notation.
+
+    '1,250.00' -> 1250.00 (EN)   '1.234,56' -> 1234.56 (EU)
+    '1.250'    -> 1250   (EU thousands)   '250.00' -> 250.00
+    """
+    raw = raw.replace(" ", "").replace("\u00a0", "").strip()
+    if not raw:
+        return None
+    has_c, has_d = "," in raw, "." in raw
+    if has_c and has_d:
+        # the right-most separator is the decimal mark
+        if raw.rfind(",") > raw.rfind("."):
+            raw = raw.replace(".", "").replace(",", ".")
+        else:
+            raw = raw.replace(",", "")
+    elif has_c:
+        parts = raw.split(",")
+        if len(parts) > 2 or (len(parts) == 2 and len(parts[1]) == 3):
+            raw = raw.replace(",", "")   # 1,250 / 1,250,000
+        else:
+            raw = raw.replace(",", ".")  # 12,50
+    elif has_d:
+        parts = raw.split(".")
+        if len(parts) > 2 or (len(parts) == 2 and len(parts[1]) == 3
+                              and len(parts[0]) <= 3):
+            raw = raw.replace(".", "")   # 1.250 / 1.234.567 (EU grouping)
+    try:
+        return float(raw)
+    except ValueError:
+        return None
+
+
+def _amounts_from_text(content):
+    """Extract €/EUR amounts from free text (invoices, PDFs, txt)."""
+    nums = []
+    for groups in _AMOUNT_RE.findall(content):
+        raw = next((g for g in groups if g), "")
+        val = _parse_amount(raw)
+        if val is not None:
+            nums.append(val)
+    return nums
 
 
 def parse_upload(path, filename):
-    """Deterministic parser for CSV / TXT / JSON. Returns summary dict."""
+    """Deterministic parser for CSV / TXT / JSON / PDF / Excel.
+
+    Returns a summary dict.  PDF text is extracted with pypdf and amounts
+    are found with the same regex as txt; xlsx totals are computed per
+    column like CSV.  No network, no AI claims — everything is derived
+    from the uploaded file itself.
+    """
     ext = os.path.splitext(filename)[1].lower()
     summary = {"filename": filename, "ext": ext, "rows": 0, "parsed": False,
                "totals": {}, "items": []}
+
+    if ext == ".pdf":
+        try:
+            from pypdf import PdfReader
+        except ImportError:
+            return summary
+        try:
+            reader = PdfReader(path)
+            text = "\n".join((page.extract_text() or "")
+                             for page in reader.pages)
+        except Exception:  # corrupt / encrypted pdf
+            return summary
+        nums = _amounts_from_text(text)
+        if nums:
+            summary["totals"]["amounts_found"] = len(nums)
+            summary["totals"]["sum"] = round(sum(nums), 2)
+            summary["parsed"] = True
+        lines = [l for l in text.splitlines() if l.strip()]
+        summary["rows"] = len(lines)
+        summary["items"] = [{"line": l} for l in lines[:50]]
+        return summary
+
+    if ext in (".xlsx", ".xlsm"):
+        try:
+            import openpyxl
+        except ImportError:
+            return summary
+        try:
+            wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+        except Exception:  # corrupt workbook
+            return summary
+        try:
+            ws = wb.active
+            rows = []
+            for row in ws.iter_rows(values_only=True):
+                if any(c is not None for c in row):
+                    rows.append(row)
+            summary["rows"] = max(0, len(rows) - 1)  # minus header
+            summary["parsed"] = bool(rows)
+            if rows:
+                header = [str(h) if h is not None else f"col{i+1}"
+                          for i, h in enumerate(rows[0])]
+                for ci, col in enumerate(header):
+                    vals = []
+                    for r in rows[1:]:
+                        v = r[ci] if ci < len(r) else None
+                        if isinstance(v, (int, float)):
+                            vals.append(float(v))
+                        elif isinstance(v, str):
+                            try:
+                                vals.append(float(
+                                    v.replace("€", "").replace(",", "").strip()))
+                            except ValueError:
+                                pass
+                    if vals and len(vals) >= max(1, (len(rows) - 1) // 2):
+                        summary["totals"][col] = round(sum(vals), 2)
+                summary["items"] = [
+                    {header[i]: (str(v) if v is not None else "")
+                     for i, v in enumerate(r)}
+                    for r in rows[1:51]
+                ]
+        finally:
+            wb.close()
+        return summary
+
     try:
         with open(path, "r", encoding="utf-8-sig", errors="replace") as fh:
             content = fh.read()
@@ -410,18 +555,7 @@ def parse_upload(path, filename):
         except csv.Error:
             pass
     else:  # txt — invoice-like extraction
-        amounts = re.findall(
-            r"(\d[\d.,\s]*)\s*(?:€|EUR)|€\s*(\d[\d.,\s]*)|(\d[\d.,\s]*)\s*EUR",
-            content,
-        )
-        nums = []
-        for groups in amounts:
-            raw = next((g for g in groups if g), "")
-            raw = raw.replace(" ", "").replace(",", ".")
-            try:
-                nums.append(float(raw))
-            except ValueError:
-                pass
+        nums = _amounts_from_text(content)
         if nums:
             summary["totals"]["amounts_found"] = len(nums)
             summary["totals"]["sum"] = round(sum(nums), 2)
@@ -460,7 +594,8 @@ def index():
         size = os.path.getsize(path)
         summary_data = parse_upload(path, f.filename)
         kind = ("invoice" if "invoice" in f.filename.lower() or "racun" in f.filename.lower()
-                else "spreadsheet" if ext == ".csv"
+                or "račun" in f.filename.lower() or ext == ".pdf"
+                else "spreadsheet" if ext in (".csv", ".xlsx", ".xlsm")
                 else "report" if "report" in f.filename.lower() else "other")
         db.execute(
             """INSERT INTO documents (company_id, filename, stored_path, kind, size, summary)
@@ -548,8 +683,7 @@ def index():
     # monthly profit trend
     months = db.execute(
         """
-        SELECT strftime('%Y-%m', i.date) AS ym,
-               SUM(i.amount) AS revenue
+        SELECT substr(i.date, 1, 7) AS ym, SUM(i.amount) AS revenue
         FROM invoices i JOIN projects p ON p.id = i.project_id
         WHERE p.company_id = ? GROUP BY ym ORDER BY ym
         """, (company["id"],),
@@ -561,11 +695,13 @@ def index():
             SELECT COALESCE(
               (SELECT SUM(hours*hourly_rate) FROM work_entries w
                  JOIN projects p2 ON p2.id=w.project_id
-                WHERE p2.company_id=? AND strftime('%Y-%m', w.date)=?), 0) +
+                WHERE p2.company_id=? AND substr(w.date, 1, 7)=?), 0)
+            + COALESCE(
               (SELECT SUM(amount) FROM expenses e JOIN projects p3 ON p3.id=e.project_id
-                WHERE p3.company_id=? AND strftime('%Y-%m', e.date)=?), 0
+                WHERE p3.company_id=? AND substr(e.date, 1, 7)=?), 0)
+            AS cost
             """, (company["id"], m["ym"], company["id"], m["ym"]),
-        ).fetchone()[0]
+        ).fetchone()["cost"]
         monthly.append({"ym": m["ym"], "revenue": m["revenue"], "cost": cost,
                         "profit": m["revenue"] - cost})
     return render_template("reports/index.html", s=s, type_rows=type_rows,
@@ -646,16 +782,27 @@ def index():
     ).fetchall()
     n_projects = db.execute("SELECT COUNT(*) AS n FROM projects").fetchone()["n"]
     n_docs = db.execute("SELECT COUNT(*) AS n FROM documents").fetchone()["n"]
-    # platform leakage across all companies
+    # platform-wide statistics across all companies (real scans, no estimates)
+    from .engine import run_scan
     leakage = 0.0
+    n_findings = 0
+    n_critical = 0
+    per_company = {}
     for c in companies:
-        leakage += summary(db, c["id"])["recoverable"]
+        fs = run_scan(db, c["id"])
+        cl = sum(f.amount for f in fs)
+        per_company[c["id"]] = cl
+        leakage += cl
+        n_findings += len(fs)
+        n_critical += sum(1 for f in fs if f.severity == "critical")
     tiers = db.execute(
         "SELECT tier, COUNT(*) AS n FROM subscriptions GROUP BY tier"
     ).fetchall()
     return render_template(
         "admin/index.html", users=users, companies=companies,
         n_projects=n_projects, n_docs=n_docs, leakage=leakage, tiers=tiers,
+        n_findings=n_findings, n_critical=n_critical,
+        per_company=per_company,
     )
 
 
