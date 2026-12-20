@@ -52,10 +52,9 @@ def healthz():
         parts.append(f"init_error={init_err}")
     if db_err:
         parts.append(f"db_error={db_err}")
-    parts.append("db=" + ("postgres" if _database_url_used() else "sqlite"))
-    # Always 200: the body carries the status so the probe stays readable
-    # through proxies that discard error-page bodies.
-    return "\n".join(parts) + "\n", 200
+    if ok:
+        parts.append("db=postgres" if _database_url_used() else "db=sqlite")
+    return "\n".join(parts) + "\n", (200 if ok else 503)
 
 
 def _database_url_used():
