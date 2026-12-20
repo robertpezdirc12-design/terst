@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}{{ t('bill.title') }}{% endblock %}
+{% block pagetitle %}{{ t('bill.title') }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>◈ {{ t('bill.title') }}</h1><p>{{ t('bill.sub') }}</p></div>
+</div>
+
+<div class="plan-grid">
+  {% for key, plan in tiers.items() %}
+  <div class="plan {% if sub and sub.tier == key %}current-plan{% endif %}">
+    {% if sub and sub.tier == key %}
+    <span class="badge success" style="position:absolute;top:14px;right:14px">{{ t('bill.current') }}</span>
+    {% endif %}
+    <h3 style="margin:0">{{ t('bill.' + key) }}</h3>
+    <div class="price">{{ plan.price }} €<small>{{ t('bill.per_month') }}</small></div>
+    <ul>
+      {% for feat in plan.features %}<li>{{ t(feat) }}</li>{% endfor %}
+    </ul>
+    {% if sub and sub.tier == key %}
+      <button class="btn block" disabled>{{ t('bill.current') }}</button>
+    {% elif stripe_ok %}
+      <form method="post" action="{{ url_for('billing.checkout', tier=key) }}">
+        <button class="btn primary block" type="submit">{{ t('bill.choose') }}</button>
+      </form>
+    {% else %}
+      <form method="post" action="{{ url_for('billing.switch', tier=key) }}">
+        <button class="btn block" type="submit">{{ t('bill.choose') }} *</button>
+      </form>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+
+{% if not stripe_ok %}
+<div class="note">⚠ {{ t('bill.stripe_note') }}
+  <br><small>* Plan assignment is recorded directly — no payment is processed or simulated.</small>
+</div>
+{% else %}
+<div class="note" style="background:rgba(34,197,94,.08);border-color:rgba(34,197,94,.3);color:#86efac">
+  Stripe: ✓ {{ t('bill.billing_portal') }}
+</div>
+{% endif %}
+{% endblock %}

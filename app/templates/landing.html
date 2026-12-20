@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}{{ t('app.name') }} — {{ t('app.tagline') }}{% endblock %}
+{% block pagetitle %}{{ t('nav.home') }}{% endblock %}
+{% block content %}
+<div class="landing-hero">
+  <h1>{{ t('landing.hero.title').split('.')[0] }}. <em>{{ t('landing.hero.title').split('. ')[1] if '. ' in t('landing.hero.title') else '' }}</em></h1>
+  <p>{{ t('landing.hero.sub') }}</p>
+  <div class="hero-cta">
+    <a class="btn primary" href="{{ url_for('auth.register') }}">{{ t('landing.cta') }}</a>
+    <a class="btn" href="#how">{{ t('landing.cta2') }}</a>
+  </div>
+</div>
+
+<section class="landing-section">
+  <h2>{{ t('landing.problem.title') }}</h2>
+  <div class="problem-grid mt">
+    <div class="problem-card"><div class="ico">🧾</div><h3>{{ t('landing.p1.t') }}</h3><p>{{ t('landing.p1.d') }}</p></div>
+    <div class="problem-card"><div class="ico">📉</div><h3>{{ t('landing.p2.t') }}</h3><p>{{ t('landing.p2.d') }}</p></div>
+    <div class="problem-card"><div class="ico">📦</div><h3>{{ t('landing.p3.t') }}</h3><p>{{ t('landing.p3.d') }}</p></div>
+    <div class="problem-card"><div class="ico">🔁</div><h3>{{ t('landing.p4.t') }}</h3><p>{{ t('landing.p4.d') }}</p></div>
+  </div>
+</section>
+
+<section class="landing-section" id="how">
+  <h2>{{ t('landing.how.title') }}</h2>
+  <div class="steps mt">
+    <div class="step"><p>{{ t('landing.how.1') }}</p></div>
+    <div class="step"><p>{{ t('landing.how.2') }}</p></div>
+    <div class="step"><p>{{ t('landing.how.3') }}</p></div>
+    <div class="step"><p>{{ t('landing.how.4') }}</p></div>
+  </div>
+</section>
+
+<section class="landing-section">
+  <div class="scanner-band">
+    <div>
+      <h2>{{ t('landing.scanner.title') }}</h2>
+      <p class="muted">{{ t('landing.scanner.sub') }}</p>
+      <ul>
+        <li>{{ t('f.unbilled.t') }}</li>
+        <li>{{ t('f.underrun.t') }}</li>
+        <li>{{ t('f.material.t') }}</li>
+        <li>{{ t('f.recurring.t') }}</li>
+      </ul>
+      <p class="mt"><a class="btn primary" href="{{ url_for('auth.register') }}">{{ t('landing.cta') }}</a></p>
+    </div>
+    <div>
+      <div class="card" style="margin:0">
+        <div class="card-title">{{ t('an.total_recoverable') }}</div>
+        <div style="font-size:38px;font-weight:800;color:var(--red)">€ 3.284,00</div>
+        <div class="faint">{{ t('an.findings') }}: 7 · {{ t('an.severity.critical') }}: 4</div>
+        <div class="calc-box" style="margin-bottom:0">
+          quote 2.000 € − cost 2.350 € = <b>350 € loss</b><br>
+          21 h × 30 €/h = <b>630 € unbilled</b>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="landing-section">
+  <div class="problem-card" style="text-align:center;padding:34px">
+    <div class="ico">✅</div>
+    <h3>{{ t('landing.sample.title') }}</h3>
+    <p>{{ t('landing.sample.sub') }}</p>
+    <p class="mt"><a class="btn" href="{{ url_for('auth.login') }}">{{ t('nav.login') }}</a></p>
+  </div>
+</section>
+
+<p class="disclaim">{{ t('landing.disclaim') }}</p>
+{% endblock %}

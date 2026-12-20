@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% block title %}{{ t('dash.title') }} — {{ t('app.name') }}{% endblock %}
+{% block pagetitle %}{{ t('dash.title') }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ t('dash.title') }}</h1>
+    <p>{{ t('dash.subtitle') }}{% if company %} · {{ company['name'] }}{% endif %}</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn" href="{{ url_for('analysis.index') }}">⌖ {{ t('an.run') }}</a>
+    <a class="btn primary" href="{{ url_for('dashboard.project_new') }}">＋ {{ t('proj.new') }}</a>
+  </div>
+</div>
+
+{% if s.project_count == 0 %}
+<div class="card empty">
+  <p>{{ t('dash.empty') }}</p>
+  <form method="post" action="{{ url_for('settings.index') }}" style="margin-top:12px">
+    <input type="hidden" name="form" value="sample">
+    <button class="btn primary" type="submit">{{ t('set.load_sample') }}</button>
+  </form>
+</div>
+{% else %}
+<div class="grid grid-kpi">
+  <div class="kpi">
+    <div class="label"><span>{{ t('dash.revenue') }}</span><span>€</span></div>
+    <div class="value">{{ '%.0f'|format(s.revenue) }}</div>
+    <div class="delta">{{ s.project_count }} {{ t('dash.projects')|lower }}</div>
+  </div>
+  <div class="kpi">
+    <div class="label"><span>{{ t('dash.costs') }}</span><span>€</span></div>
+    <div class="value">{{ '%.0f'|format(s.costs) }}</div>
+    <div class="delta">{{ t('dash.active_projects') }}: {{ s.active }}</div>
+  </div>
+  <div class="kpi {{ 'good' if s.profit > 0 else 'bad' }}">
+    <div class="label"><span>{{ t('dash.gross_profit') }}</span><span>€</span></div>
+    <div class="value">{{ '%.0f'|format(s.profit) }}</div>
+    <div class="delta">{{ t('dash.margin') }}: {{ '%.1f'|format(s.margin * 100) }}%</div>
+  </div>
+  <div class="kpi bad">
+    <div class="label"><span>{{ t('dash.leakage') }}</span><span>⚠</span></div>
+    <div class="value">{{ '%.0f'|format(s.recoverable) }}</div>
+    <div class="delta">{{ t('dash.recoverable') }} · {{ s.findings|length }} {{ t('an.findings')|lower }}</div>
+  </div>
+</div>
+
+<div class="grid grid-2 mt">
+  <div class="card">
+    <div class="card-title">{{ t('dash.trend') }} <span class="faint">{{ t('dash.last12') }}</span></div>
+    {% if trend %}
+      {{ charts.line_chart(trend|map(attribute='amt')|list, trend|map(attribute='ym')|list) }}
+    {% else %}
+      <div class="empty">{{ t('dash.no_data') }}</div>
+    {% endif %}
+  </div>
+  <div class="card">
+    <div class="card-title">{{ t('dash.margins') }}</div>
+    <table>
+      <thead><tr><th>{{ t('proj.name') }}</th><th class="num">{{ t('proj.invoiced') }}</th><th class="num">{{ t('proj.margin') }}</th></tr></thead>
+      <tbody>
+      {% for p in margin_rows %}
+      <tr>
+        <td><a href="{{ url_for('dashboard.project_detail', pid=p.id) }}">{{ p.name }}</a></td>
+        <td class="num">{{ '%.0f'|format(p.calc_invoiced) }} €</td>
+        <td class="num">
+          {% set m = (p.calc_margin or 0) * 100 %}
+          <span class="badge {{ 'success' if m >= 15 else 'warning' if m >= 0 else 'critical' }}">{{ '%.1f'|format(m) }}%</span>
+        </td>
+      </tr>
+      {% endfor %}
+      {% if not margin_rows %}<tr><td colspan="3" class="faint">{{ t('dash.no_data') }}</td></tr>{% endif %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card mt">
+  <div class="card-title">{{ t('dash.kpi.jobs') }}</div>
+  <div class="gauges">
+    {% for k in kpis %}
+    <div>
+      {{ charts.donut(k.value, k.label) }}
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="grid grid-2 mt">
+  <div class="card">
+    <div class="card-title">{{ t('dash.recent_findings') }}
+      <a class="btn sm" href="{{ url_for('analysis.index') }}">{{ t('common.view') }} →</a>
+    </div>
+    <ul class="tl">
+      {% for f in s.findings[:6] %}
+      <li>
+        <span><span class="badge {{ f.severity }}">{{ t('an.severity.' + f.severity) }}</span>
+          {{ t(f.title_key) }} <span class="faint">· {{ f.project_name }}</span></span>
+        <strong style="color:var(--red)">{{ '%.0f'|format(f.amount) }} €</strong>
+      </li>
+      {% else %}
+      <li class="faint">{{ t('an.no_findings') }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+  <div class="card">
+    <div class="card-title">{{ t('rep.breakdown') }}</div>
+    {% set labor = s.projects|sum(attribute='calc_labor') %}
+    {% set mats = s.projects|sum(attribute='calc_materials') %}
+    {% set exps = s.projects|sum(attribute='calc_expenses') %}
+    <div class="stacked">
+      {% set total = labor + mats + exps or 1 %}
+      <div style="width:{{ 100*labor/total }}%;background:#38bdf8" title="Labor"></div>
+      <div style="width:{{ 100*mats/total }}%;background:#22c55e" title="Materials"></div>
+      <div style="width:{{ 100*exps/total }}%;background:#f59e0b" title="Expenses"></div>
+    </div>
+    <div class="stacked-legend">
+      <span class="legend-item"><i style="background:#38bdf8"></i>{{ t('proj.hours') }}: {{ '%.0f'|format(labor) }} €</span>
+      <span class="legend-item"><i style="background:#22c55e"></i>{{ t('proj.materials') }}: {{ '%.0f'|format(mats) }} €</span>
+      <span class="legend-item"><i style="background:#f59e0b"></i>{{ t('proj.expenses') }}: {{ '%.0f'|format(exps) }} €</span>
+    </div>
+    <div class="mt">
+      <a class="btn sm" href="{{ url_for('reports.index') }}">◫ {{ t('nav.reports') }}</a>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

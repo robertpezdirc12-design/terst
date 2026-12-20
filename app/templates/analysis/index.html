@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}{{ t('an.title') }}{% endblock %}
+{% block pagetitle %}{{ t('an.title') }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>⌖ {{ t('an.title') }}</h1>
+    <p>{{ t('an.sub') }}</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn" href="{{ url_for('analysis.export') }}">⬇ {{ t('an.export') }}</a>
+    <a class="btn primary" href="{{ url_for('analysis.index') }}">⟳ {{ t('an.rerun') }}</a>
+  </div>
+</div>
+
+<div class="grid grid-kpi">
+  <div class="kpi bad">
+    <div class="label">{{ t('an.total_recoverable') }}</div>
+    <div class="value">{{ '%.0f'|format(total) }} €</div>
+    <div class="delta">{{ findings|length }} {{ t('an.findings')|lower }}</div>
+  </div>
+  <div class="kpi">
+    <div class="label">{{ t('an.severity.critical') }}</div>
+    <div class="value" style="color:var(--red)">
+      {{ findings|selectattr('severity','equalto','critical')|list|length }}
+    </div>
+  </div>
+  <div class="kpi">
+    <div class="label">{{ t('an.severity.warning') }}</div>
+    <div class="value" style="color:var(--amber)">
+      {{ findings|selectattr('severity','equalto','warning')|list|length }}
+    </div>
+  </div>
+  <div class="kpi">
+    <div class="label">{{ t('common.engine') }}</div>
+    <div class="value" style="font-size:18px;color:var(--accent)">100%</div>
+    <div class="delta">{{ t('common.ai_note') }}</div>
+  </div>
+</div>
+
+<div class="sev-bar mt">
+  <a class="sev-chip {% if not severity %}on{% endif %}" href="{{ url_for('analysis.index') }}">
+    {{ t('an.filter.all') }} <span class="n">{{ run_total if run_total is defined else '' }}</span></a>
+  <a class="sev-chip {% if severity == 'critical' %}on{% endif %}"
+     href="{{ url_for('analysis.index', severity='critical') }}">{{ t('an.severity.critical') }}
+    <span class="n">{{ crit }}</span></a>
+  <a class="sev-chip {% if severity == 'warning' %}on{% endif %}"
+     href="{{ url_for('analysis.index', severity='warning') }}">{{ t('an.severity.warning') }}
+    <span class="n">{{ warn }}</span></a>
+</div>
+
+{% if findings %}
+  {% for f in findings %}
+  <div class="finding" id="f-{{ f.id }}">
+    <div class="finding-head" onclick="this.parentElement.classList.toggle('open')">
+      <div class="finding-main">
+        <h3>
+          <span class="badge {{ f.severity }}">{{ t('an.severity.' + f.severity) }}</span>
+          {{ t(f.title_key) }}
+          <span class="badge info">{{ t('an.category') }}: {{ f.category }}</span>
+          {% if f.project_name %}<span class="faint">· {{ f.project_name }}</span>{% endif %}
+        </h3>
+        <p>{{ t(f.desc_key) }}</p>
+      </div>
+      <div class="finding-amount">
+        <div class="amt">{{ '%.2f'|format(f.amount) }} €</div>
+        <div class="lbl">{{ t('an.amount') }}</div>
+      </div>
+    </div>
+    <div class="finding-body">
+      <div class="calc-box">∑ {{ t(f.calc_key, **f.calc_params) }}</div>
+      <div class="rec-box"><strong>{{ t('an.recommendation') }}</strong>{{ t(f.rec_key) }}</div>
+      <div class="card-title" style="margin-top:16px">{{ t('an.evidence') }}</div>
+      <table class="evidence-table">
+        <thead><tr><th>#</th><th>{{ t('common.view') }}</th><th>{{ t('an.amount') }}</th></tr></thead>
+        <tbody>
+        {% for e in f.evidence %}
+        <tr>
+          <td class="faint">{{ loop.index }}</td>
+          <td>{{ e.label }} <span class="faint">({{ e.table }} #{{ e.id }})</span></td>
+          <td class="num">{{ e.value }}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      {% if f.project_id %}
+      <p class="mt"><a class="btn sm" href="{{ url_for('dashboard.project_detail', pid=f.project_id) }}">
+        → {{ t('nav.projects') }}: {{ f.project_name }}</a></p>
+      {% endif %}
+    </div>
+  </div>
+  {% endfor %}
+{% else %}
+<div class="card empty">
+  <p>✅ {{ t('an.no_findings') }}</p>
+</div>
+{% endif %}
+{% endblock %}

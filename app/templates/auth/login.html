@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}{{ t('auth.login.title') }}{% endblock %}
+{% block bodyclass %}auth-page{% endblock %}
+{% block body %}
+<div class="auth-wrap">
+  <div class="auth-card">
+    <div class="brand" style="padding:0 0 18px">
+      <span class="brand-mark">◎</span>
+      <span class="brand-name">{{ t('app.name') }}</span>
+    </div>
+    <h1>{{ t('auth.login.title') }}</h1>
+    <p class="sub">{{ t('app.tagline') }}</p>
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for cat, msg in messages %}<div class="flash {{ cat }}" style="margin-bottom:10px">{{ msg }}</div>{% endfor %}
+    {% endwith %}
+    <form method="post">
+      <label class="field"><span>{{ t('auth.email') }}</span>
+        <input type="email" name="email" required autocomplete="email" placeholder="you@company.si">
+      </label>
+      <label class="field"><span>{{ t('auth.password') }}</span>
+        <input type="password" name="password" required autocomplete="current-password" placeholder="••••••••">
+      </label>
+      <button class="btn primary block" type="submit">{{ t('auth.login') }}</button>
+    </form>
+    <div class="auth-foot">{{ t('auth.no_account') }} <a href="{{ url_for('auth.register') }}">{{ t('auth.register') }}</a></div>
+    <div class="demo-box">
+      {{ t('auth.demo') }}<br>
+      <code>demo@marginradar.si</code> · <code>demo1234</code><br>
+      <span class="faint">{{ t('auth.demo_hint') }}</span>
+    </div>
+    <div class="lang-switch" style="margin-top:16px">
+      {% for code, name in LANGS.items() %}
+      <a class="lang-pill {% if lang == code %}on{% endif %}" href="?lang={{ code }}">{{ name }}</a>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}{{ t('rep.title') }}{% endblock %}
+{% block pagetitle %}{{ t('rep.title') }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>◫ {{ t('rep.title') }}</h1><p>{{ t('rep.sub') }}</p></div>
+  <div class="page-actions">
+    <a class="btn" href="{{ url_for('reports.export', what='summary') }}">⬇ {{ t('rep.export_summary') }}</a>
+    <a class="btn" href="{{ url_for('reports.export', what='projects') }}">⬇ {{ t('rep.export_projects') }}</a>
+    <a class="btn primary" href="{{ url_for('analysis.export') }}">⬇ {{ t('rep.export_findings') }}</a>
+  </div>
+</div>
+
+<div class="grid grid-kpi">
+  <div class="kpi"><div class="label">{{ t('dash.revenue') }}</div>
+    <div class="value" style="font-size:22px">{{ '%.0f'|format(s.revenue) }} €</div></div>
+  <div class="kpi"><div class="label">{{ t('dash.costs') }}</div>
+    <div class="value" style="font-size:22px">{{ '%.0f'|format(s.costs) }} €</div></div>
+  <div class="kpi {{ 'good' if s.profit > 0 else 'bad' }}"><div class="label">{{ t('dash.gross_profit') }}</div>
+    <div class="value" style="font-size:22px">{{ '%.0f'|format(s.profit) }} €</div>
+    <div class="delta">{{ '%.1f'|format(s.margin * 100) }}%</div></div>
+  <div class="kpi bad"><div class="label">{{ t('rep.recoverable') }}</div>
+    <div class="value" style="font-size:22px">{{ '%.0f'|format(s.recoverable) }} €</div></div>
+</div>
+
+<div class="grid grid-2 mt">
+  <div class="card">
+    <div class="card-title">{{ t('rep.bytype') }}</div>
+    <table>
+      <thead><tr><th>{{ t('proj.type') }}</th><th class="num">#</th>
+        <th class="num">{{ t('dash.revenue') }}</th><th class="num">{{ t('dash.costs') }}</th>
+        <th class="num">{{ t('proj.margin') }}</th></tr></thead>
+      <tbody>
+      {% for r in type_rows|sort(attribute='margin') %}
+      <tr>
+        <td><span class="badge info">{{ t('proj.type.' + r.type) }}</span></td>
+        <td class="num">{{ r.count }}</td>
+        <td class="num">{{ '%.0f'|format(r.revenue) }} €</td>
+        <td class="num">{{ '%.0f'|format(r.cost) }} €</td>
+        <td class="num">
+          <span class="badge {{ 'success' if r.margin >= 0.15 else 'warning' if r.margin >= 0 else 'critical' }}">
+            {{ '%.1f'|format(r.margin * 100) }}%</span>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="5" class="faint">{{ t('dash.no_data') }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="card">
+    <div class="card-title">{{ t('rep.breakdown') }}</div>
+    {{ charts.stacked_costs(breakdown.labor, breakdown.materials, breakdown.expenses) }}
+    <div class="card-title mt">{{ t('rep.trend') }}</div>
+    <table>
+      <thead><tr><th>Month</th><th class="num">{{ t('dash.revenue') }}</th>
+        <th class="num">{{ t('dash.costs') }}</th><th class="num">{{ t('proj.profit') }}</th></tr></thead>
+      <tbody>
+      {% for m in monthly|reverse %}
+      <tr>
+        <td class="muted">{{ m.ym }}</td>
+        <td class="num">{{ '%.0f'|format(m.revenue) }} €</td>
+        <td class="num">{{ '%.0f'|format(m.cost) }} €</td>
+        <td class="num" style="color:{{ 'var(--green)' if m.profit >= 0 else 'var(--red)' }}">
+          {{ '%.0f'|format(m.profit) }} €</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="4" class="faint">{{ t('dash.no_data') }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
