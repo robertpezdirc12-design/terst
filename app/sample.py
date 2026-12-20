@@ -6,8 +6,11 @@
 4. More hours than estimated             -> labour overrun
 5. Recurring project type that loses     -> recurring pattern
 """
-import random
 from datetime import date, timedelta
+
+DEMO_EMAIL = "demo@marginradar.si"
+DEMO_PASSWORD = "demo1234"
+ADMIN_EMAIL = "admin@marginradar.si"
 
 
 def _d(y, m, day):
@@ -248,4 +251,38 @@ def load_sample(db, company_id, reset=False):
         )
 
     db.commit()
+    return True
+
+
+def seed_all(db):
+    """Create demo + admin accounts and sample data (idempotent).
+    Returns True if seeding happened."""
+    from werkzeug.security import generate_password_hash
+
+    n = db.execute("SELECT COUNT(*) AS n FROM users").fetchone()["n"]
+    if n:
+        return False
+
+    cur = db.execute(
+        "INSERT INTO users (email, password_hash, name, role, lang) VALUES (?,?,?,?,?)",
+        (DEMO_EMAIL, generate_password_hash(DEMO_PASSWORD), "Demo Uporabnik",
+         "user", "sl"),
+    )
+    uid = cur.lastrowid
+    cur = db.execute(
+        "INSERT INTO companies (owner_id, name, industry) VALUES (?,?,?)",
+        (uid, "Montaža d.o.o.", "construction"),
+    )
+    cid = cur.lastrowid
+    db.execute(
+        "INSERT INTO subscriptions (company_id, tier) VALUES (?, 'professional')",
+        (cid,),
+    )
+    db.execute(
+        "INSERT INTO users (email, password_hash, name, role, lang) VALUES (?,?,?,?,?)",
+        (ADMIN_EMAIL, generate_password_hash(DEMO_PASSWORD),
+         "Platform Admin", "admin", "en"),
+    )
+    db.commit()
+    load_sample(db, cid)
     return True
