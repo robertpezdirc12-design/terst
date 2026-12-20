@@ -11,6 +11,7 @@ EN = {
     "nav.documents": "Documents",
     "nav.reports": "Reports",
     "nav.settings": "Settings",
+    "nav.search": "Search projects…",
     "nav.billing": "Subscription",
     "nav.admin": "Admin",
     "nav.logout": "Log out",
@@ -290,6 +291,8 @@ EN = {
     "bill.stripe_note": "Payments are processed by Stripe. Stripe credentials are not configured in this environment — checkout is disabled. No payment is simulated.",
     "bill.stripe_missing": "Stripe is not configured. Set STRIPE_SECRET_KEY and price IDs to enable checkout.",
     "bill.upgraded": "Plan updated to {tier}.",
+    "bill.limit.projects": "Your plan allows up to {limit} projects. Upgrade to Professional for unlimited projects.",
+    "bill.limit.documents": "Document upload requires the Professional plan or higher.",
     "bill.billing_portal": "Manage billing",
     "bill.invoice_history": "Invoice history",
 
@@ -338,6 +341,7 @@ SL = {
     "nav.documents": "Dokumenti",
     "nav.reports": "Poročila",
     "nav.settings": "Nastavitve",
+    "nav.search": "Išči projekte…",
     "nav.billing": "Naročnina",
     "nav.admin": "Skrbnik",
     "nav.logout": "Odjava",
@@ -617,6 +621,8 @@ SL = {
     "bill.stripe_note": "Plačila obdeluje Stripe. Stripe ključi v tem okolju niso nastavljeni — blagajna je onemogočena. Nobeno plačilo se ne simulira.",
     "bill.stripe_missing": "Stripe ni nastavljen. Nastavite STRIPE_SECRET_KEY in ID-je cen za omogočanje blagajne.",
     "bill.upgraded": "Paket posodobljen na {tier}.",
+    "bill.limit.projects": "Vaš paket dovoljuje največ {limit} projektov. Nadgradite na Professional za neomejene projekte.",
+    "bill.limit.documents": "Nalaganje dokumentov zahteva paket Professional ali višji.",
     "bill.billing_portal": "Upravljanje plačil",
     "bill.invoice_history": "Zgodovina računov",
 

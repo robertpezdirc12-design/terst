@@ -94,7 +94,15 @@ def projects_list():
     db = get_db()
     company = current_company()
     projects = all_projects(db, company["id"])
-    return render_template("projects/list.html", projects=projects, company=company)
+    q = (request.args.get("q") or "").strip().lower()
+    if q:
+        projects = [p for p in projects
+                    if q in p["name"].lower()
+                    or q in (p["client"] or "").lower()
+                    or q in p["type"].lower()
+                    or q in p["status"].lower()]
+    return render_template("projects/list.html", projects=projects,
+                           company=company, q=q)
 
 
 @dashboard_bp.route("/projects/new", methods=("GET", "POST"))
@@ -103,6 +111,11 @@ def project_new():
     db = get_db()
     company = current_company()
     if request.method == "POST":
+        from .billing import can_create_project
+        allowed, n, lim = can_create_project(db, company["id"])
+        if not allowed:
+            flash(t("bill.limit.projects", limit=lim), "error")
+            return redirect(url_for("billing.index"))
         try:
             cur = db.execute(
                 """INSERT INTO projects
@@ -425,6 +438,10 @@ def index():
     db = get_db()
     company = current_company()
     if request.method == "POST":
+        from .billing import limits_for
+        if not limits_for(db, company["id"])["can_upload_documents"]:
+            flash(t("bill.limit.documents"), "error")
+            return redirect(url_for("billing.index"))
         f = request.files.get("file")
         if not f or not f.filename:
             flash("No file selected.", "error")

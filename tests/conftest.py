@@ -14,11 +14,14 @@ from werkzeug.security import generate_password_hash  # noqa: E402
 
 @pytest.fixture()
 def app(tmp_path):
+    # CSRF is disabled for business-logic tests; tests/test_security.py
+    # runs its own app with CSRF enabled.
     app = create_app({
         "TESTING": True,
         "DATABASE": os.path.join(tmp_path, "test.db"),
         "UPLOAD_FOLDER": os.path.join(tmp_path, "uploads"),
         "SECRET_KEY": "test",
+        "CSRF_ENABLED": False,
     })
     yield app
 
@@ -61,7 +64,8 @@ def auth(client):
 
 @pytest.fixture()
 def seeded_client(client, auth):
-    """Client logged in with sample data loaded."""
+    """Client logged in with sample data loaded on the Professional plan."""
     auth()
     client.post("/settings/", data={"form": "sample"}, follow_redirects=True)
+    client.post("/billing/switch/professional", follow_redirects=True)
     return client
