@@ -24,6 +24,11 @@
       <span class="badge info">{{ t('common.engine') }}</span>
       {{ t('common.ai_note') }}
     </div>
+    {% if ai_ready %}
+    <label class="check mt"><input type="checkbox" name="ai_consent" value="yes">
+      {{ t('doc.ai_consent') }}</label>
+    <div class="faint">{{ t('doc.ai_privacy') }}</div>
+    {% endif %}
   </form>
 </div>
 
@@ -49,6 +54,11 @@
       </form>
       </div>
     </div>
+    {% if s.get('ai_summary') %}
+    <div class="note mt"><strong>{{ t('doc.ai_summary') }}</strong>
+      <p>{{ s['ai_summary'] }}</p><small>{{ t('doc.ai_disclaimer') }}</small>
+    </div>
+    {% endif %}
     <div class="doc-parse">
       {% if s["parsed"] %}
         <strong>✓ {{ s["rows"] }} {{ t('doc.parsed_rows') }}</strong>

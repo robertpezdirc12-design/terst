@@ -41,6 +41,8 @@ Required production environment variables:
 |---|---|
 | `SECRET_KEY` | Stable Flask session signing key |
 | `DATABASE_URL` | PostgreSQL connection string for durable records |
+| `AI_API_KEY` | Optional AI document summaries; each upload still requires explicit user consent |
+| `AI_API_BASE_URL`, `AI_MODEL` | Optional compatible AI endpoint and model override |
 | `STRIPE_SECRET_KEY` | Stripe API access (not currently configured) |
 | `STRIPE_WEBHOOK_SECRET` | Verify Stripe subscription webhooks |
 | `STRIPE_PRICE_STARTER` | Stripe recurring price ID |
@@ -67,9 +69,12 @@ paid customers.
   sample/recorded leakage statistics.
 - English and Slovenian interface; CSRF protection on state-changing forms.
 
-AI-assisted document analysis, team seats, multi-company memberships, a public
-API, and a customer billing portal are **not implemented**. The Business tier
-is shown as a planned tier; do not advertise those features as available.
+Optional AI document summaries require `AI_API_KEY` plus per-upload consent;
+only a limited extracted excerpt is sent to the configured provider. The
+summary is stored separately, marked unverified, and never used for financial
+findings. Team seats, multi-company memberships, a public API, and a customer
+billing portal are **not implemented**. The Business tier is shown as planned;
+do not advertise those unavailable features.
 
 ## Tests
 

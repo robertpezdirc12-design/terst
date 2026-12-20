@@ -237,6 +237,10 @@ EN = {
     "doc.download": "Download",
     "doc.parsed_rows": "rows parsed",
     "doc.no_parse": "No structured data found in file.",
+    "doc.ai_consent": "Send an extracted excerpt to AI for an optional summary",
+    "doc.ai_privacy": "When checked, up to 6,000 characters are sent to the configured AI provider. Its summary is stored with the document and never affects financial findings.",
+    "doc.ai_summary": "AI-generated summary — unverified",
+    "doc.ai_disclaimer": "May be inaccurate. Verify against the original document.",
 
     # --- reports ---
     "rep.title": "Reports",
@@ -331,7 +335,7 @@ EN = {
     "common.error": "Something went wrong.",
     "common.required": "This field is required.",
     "common.demo_badge": "DEMO",
-    "common.ai_note": "AI-assisted analysis is not integrated. Financial findings use transparent deterministic rules.",
+    "common.ai_note": "Financial findings always use deterministic rules. Optional AI summaries require a configured key and your explicit consent.",
     "common.analysis_mode": "Analysis mode",
     "common.engine": "Deterministic engine",
 }
@@ -572,6 +576,10 @@ SL = {
     "doc.download": "Prenesi",
     "doc.parsed_rows": "vrstic parsano",
     "doc.no_parse": "V datoteki ni strukturiranih podatkov.",
+    "doc.ai_consent": "Pošlji izluščeni odlomek umetni inteligenci za neobvezen povzetek",
+    "doc.ai_privacy": "Ob potrditvi se nastavljenemu ponudniku umetne inteligence pošlje največ 6.000 znakov. Povzetek se shrani z dokumentom in nikoli ne vpliva na finančne ugotovitve.",
+    "doc.ai_summary": "Povzetek umetne inteligence — nepreverjen",
+    "doc.ai_disclaimer": "Lahko je netočen. Preverite izvirni dokument.",
 
     # --- reports ---
     "rep.title": "Poročila",
@@ -666,7 +674,7 @@ SL = {
     "common.error": "Nekaj je šlo narobe.",
     "common.required": "To polje je obvezno.",
     "common.demo_badge": "DEMO",
-    "common.ai_note": "Analiza z umetno inteligenco še ni integrirana. Finančne ugotovitve temeljijo na preglednih determinističnih pravilih.",
+    "common.ai_note": "Finančne ugotovitve vedno temeljijo na determinističnih pravilih. Neobvezni povzetek umetne inteligence zahteva nastavljen ključ in vašo izrecno privolitev.",
     "common.analysis_mode": "Način analize",
     "common.engine": "Deterministični motor",
 }
