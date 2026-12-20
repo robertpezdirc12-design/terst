@@ -9,16 +9,21 @@ from .i18n import LANGS, translate
 
 INSTANCE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "instance")
 
+# Vercel serverless: filesystem outside /tmp is read-only. Use /tmp for the
+# SQLite DB and uploads; a fresh instance re-seeds demo data automatically.
+ON_VERCEL = os.environ.get("VERCEL") == "1"
+STORAGE_DIR = "/tmp/margin-radar" if ON_VERCEL else INSTANCE_DIR
+
 
 def create_app(test_config=None):
     app = Flask(__name__, instance_relative_config=True, template_folder="templates",
                 static_folder="static")
-    os.makedirs(INSTANCE_DIR, exist_ok=True)
+    os.makedirs(STORAGE_DIR, exist_ok=True)
     app.config.from_mapping(
         SECRET_KEY=os.environ.get("SECRET_KEY") or secrets.token_hex(32),
-        DATABASE=os.environ.get("DATABASE_PATH") or os.path.join(INSTANCE_DIR, "margin_radar.db"),
-        MAX_CONTENT_LENGTH=16 * 1024 * 1024,  # 16 MB uploads
-        UPLOAD_FOLDER=os.path.join(INSTANCE_DIR, "uploads"),
+        DATABASE=os.environ.get("DATABASE_PATH") or os.path.join(STORAGE_DIR, "margin_radar.db"),
+        MAX_CONTENT_LENGTH=4 * 1024 * 1024,  # 4 MB (Vercel request body limit ~4.5 MB)
+        UPLOAD_FOLDER=os.environ.get("UPLOAD_FOLDER") or os.path.join(STORAGE_DIR, "uploads"),
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
     )
@@ -27,6 +32,9 @@ def create_app(test_config=None):
     os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
 
     db.init_app(app)
+
+    if ON_VERCEL:
+        _seed_if_empty(app)
 
     from .auth import bp as auth_bp
     from .views import (
@@ -67,3 +75,18 @@ def create_app(test_config=None):
     app.before_request(load_user)
 
     return app
+
+
+def _seed_if_empty(app):
+    """On Vercel each fresh instance starts with an empty /tmp database —
+    seed the demo workspace so the site is immediately usable. The seed is
+    deterministic, so demo login survives instance recycling."""
+    with app.app_context():
+        try:
+            conn = db.get_db()
+            n = conn.execute("SELECT COUNT(*) AS n FROM users").fetchone()["n"]
+            if n == 0:
+                from .sample import seed_all
+                seed_all(conn)
+        except Exception:
+            app.logger.exception("auto-seed failed")
