@@ -112,6 +112,7 @@ def _pg_schema(sql):
     )
     # SQLite REAL is float8; keep the same precision in Postgres.
     sql = re.sub(r"\bREAL\b", "DOUBLE PRECISION", sql)
+    sql = re.sub(r"\bBLOB\b", "BYTEA", sql)
     return sql
 
 
@@ -121,8 +122,13 @@ def init_db():
         script = f.read().decode("utf-8")
     if _database_url():
         db.executescript(_pg_schema(script))
+        # Idempotent migration for databases created before persistent uploads.
+        db.execute("ALTER TABLE documents ADD COLUMN IF NOT EXISTS content BYTEA")
     else:
         db.executescript(script)
+        columns = {row["name"] for row in db.execute("PRAGMA table_info(documents)")}
+        if "content" not in columns:
+            db.execute("ALTER TABLE documents ADD COLUMN content BLOB")
     db.commit()
 
 

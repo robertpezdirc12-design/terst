@@ -7,7 +7,7 @@ Rules:
 """
 import os
 
-from flask import Blueprint, current_app, flash, g, redirect, render_template, url_for
+from flask import Blueprint, current_app, flash, g, redirect, render_template, request, url_for
 
 from .auth import login_required
 from .db import get_db
@@ -39,9 +39,11 @@ LIMITS = {
 
 def current_tier(db, company_id):
     row = db.execute(
-        "SELECT tier FROM subscriptions WHERE company_id = ?", (company_id,)
+        "SELECT tier, status FROM subscriptions WHERE company_id = ?", (company_id,)
     ).fetchone()
-    return row["tier"] if row else "starter"
+    if not row or row["status"] != "active":
+        return "starter"
+    return row["tier"]
 
 
 def limits_for(db, company_id):
@@ -60,8 +62,18 @@ def can_create_project(db, company_id):
 
 
 def stripe_configured():
-    """True only when real Stripe credentials are present."""
-    return bool(os.environ.get("STRIPE_SECRET_KEY"))
+    """True only when the full live checkout + signed webhook config exists.
+
+    Showing checkout with only a secret key is misleading: without every
+    configured price and the webhook signing secret, payments cannot be
+    reconciled safely into entitlements.
+    """
+    required = (
+        "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET",
+        "STRIPE_PRICE_STARTER", "STRIPE_PRICE_PROFESSIONAL",
+        "STRIPE_PRICE_BUSINESS",
+    )
+    return all(os.environ.get(name) for name in required)
 
 
 def _client():
@@ -123,7 +135,10 @@ def checkout(tier):
             success_url=request_url_root() + url_for("billing.index"),
             cancel_url=request_url_root() + url_for("billing.index"),
             client_reference_id=str(company["id"]),
-            metadata={"company_id": company["id"], "tier": tier},
+            metadata={"company_id": str(company["id"]), "tier": tier},
+            subscription_data={
+                "metadata": {"company_id": str(company["id"]), "tier": tier}
+            },
         )
     except Exception as exc:  # stripe errors — report, never fake success
         current_app.logger.warning("Stripe checkout failed: %s", exc)
@@ -150,37 +165,31 @@ def webhook():
         event = client.Webhook.construct_event(payload, sig, webhook_secret)
     except Exception:
         return "Invalid webhook", 400
-    if event["type"] in ("checkout.session.completed",):
+    event_type = event["type"]
+    if event_type in ("customer.subscription.created", "customer.subscription.updated",
+                      "customer.subscription.deleted"):
         data = event["data"]["object"]
-        cid = (data.get("metadata") or {}).get("company_id")
-        tier = (data.get("metadata") or {}).get("tier")
-        if cid and tier in TIERS:
-            db = get_db()
-            db.execute(
-                """INSERT INTO subscriptions (company_id, tier, status) VALUES (?,?, 'active')
-                   ON CONFLICT(company_id) DO UPDATE SET tier=excluded.tier, status='active'""",
-                (int(cid), tier),
-            )
-            db.commit()
+        metadata = data.get("metadata") or {}
+        cid = metadata.get("company_id")
+        tier = metadata.get("tier")
+        stripe_status = data.get("status")
+        status = "cancelled" if event_type == "customer.subscription.deleted" \
+            or stripe_status == "canceled" else (
+                "active" if stripe_status in ("active", "trialing") else "past_due")
+        try:
+            company_id = int(cid)
+        except (TypeError, ValueError):
+            return "Missing company metadata", 400
+        if tier not in TIERS:
+            return "Missing subscription tier metadata", 400
+        db = get_db()
+        if not db.execute("SELECT id FROM companies WHERE id = ?", (company_id,)).fetchone():
+            return "Unknown company metadata", 400
+        db.execute(
+            """INSERT INTO subscriptions (company_id, tier, status) VALUES (?,?,?)
+               ON CONFLICT(company_id) DO UPDATE
+               SET tier=excluded.tier, status=excluded.status""",
+            (company_id, tier, status),
+        )
+        db.commit()
     return "", 200
-
-
-@bp.route("/switch/<tier>", methods=("POST",))
-@login_required
-def switch(tier):
-    """Manual plan switch — clearly labelled as admin/demo assignment,
-    NOT a payment. Used when Stripe is unavailable; no payment is simulated."""
-    if tier not in TIERS:
-        return "Unknown tier", 404
-    db = get_db()
-    company = db.execute(
-        "SELECT * FROM companies WHERE owner_id = ?", (g.user["id"],)
-    ).fetchone()
-    db.execute(
-        """INSERT INTO subscriptions (company_id, tier, status) VALUES (?,?, 'active')
-           ON CONFLICT(company_id) DO UPDATE SET tier=excluded.tier, status='active'""",
-        (company["id"], tier),
-    )
-    db.commit()
-    flash(t("bill.upgraded").format(tier=TIERS[tier] and tier.title()), "success")
-    return redirect(url_for("billing.index"))

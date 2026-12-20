@@ -59,8 +59,6 @@ def ai_analyze(text, max_chars=6000):
 
 
 def ai_status():
-    """UI-facing status line."""
-    if ai_configured():
-        return {"configured": True, "label": f"AI analysis enabled ({AI_MODEL})"}
+    """UI-facing status: the model helper is not wired into app workflows."""
     return {"configured": False,
-            "label": "AI not configured — deterministic engine only"}
+            "label": "AI analysis is not integrated — deterministic engine only"}

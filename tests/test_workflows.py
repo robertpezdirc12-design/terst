@@ -179,17 +179,25 @@ def test_billing_no_simulated_payment(seeded_client):
 def test_checkout_without_stripe_fails_honestly(seeded_client):
     r = seeded_client.post("/billing/checkout/professional", follow_redirects=True)
     html = r.get_data(as_text=True)
-    assert "not configured" in html or "Missing" in html
+    assert "not configured" in html or "Missing" in html \
+        or "no payment is simulated" in html.lower()
     # subscription unchanged (starter default)
     r2 = seeded_client.get("/billing/")
     assert "Current plan" in r2.get_data(as_text=True) or "Trenutni paket" in r2.get_data(as_text=True)
 
 
-def test_plan_assignment_without_payment(seeded_client):
+def test_users_cannot_self_assign_paid_plan(seeded_client):
     r = seeded_client.post("/billing/switch/business", follow_redirects=True)
-    html = r.get_data(as_text=True)
-    assert r.status_code == 200
-    assert "business" in html.lower()
+    assert r.status_code == 404  # no payment-bypass endpoint exists
+    page = seeded_client.get("/billing/").get_data(as_text=True)
+    assert "Checkout unavailable" in page
+    assert "Plan updated to Business" not in page
+    from app.db import get_db
+    from app.billing import current_tier
+    with seeded_client.application.app_context():
+        db = get_db()
+        company_id = db.execute("SELECT id FROM companies").fetchone()["id"]
+        assert current_tier(db, company_id) == "professional"
 
 
 # ---------------------------------------------------------------- reports
@@ -250,3 +258,38 @@ def test_landing_and_register_pages(client):
 def test_unknown_project_404(seeded_client):
     r = seeded_client.get("/dashboard/projects/99999")
     assert r.status_code == 404
+
+
+def test_project_rejects_nonfinite_financial_values(auth, client):
+    from app.db import get_db
+    auth()
+    r = client.post("/dashboard/projects/new", data={
+        "name": "Bad numbers", "type": "service", "status": "active",
+        "quoted_amount": "NaN", "estimated_hours": "1", "estimated_material_cost": "0",
+    }, follow_redirects=True)
+    assert r.status_code == 200
+    assert "Out-of-range number" in r.get_data(as_text=True)
+    with client.application.app_context():
+        n = get_db().execute("SELECT count(*) AS n FROM projects").fetchone()["n"]
+    assert n == 0
+
+
+def test_project_entry_rejects_negative_amounts(seeded_client):
+    from app.db import get_db
+    with seeded_client.application.app_context():
+        db = get_db()
+        pid = db.execute("SELECT id FROM projects ORDER BY id LIMIT 1").fetchone()["id"]
+        before = db.execute(
+            "SELECT count(*) AS n FROM work_entries WHERE project_id=?", (pid,)
+        ).fetchone()["n"]
+    r = seeded_client.post(f"/dashboard/projects/{pid}/add", data={
+        "kind": "work", "description": "Invalid negative hours", "date": "2026-12-20",
+        "hours": "-2", "rate": "25",
+    }, follow_redirects=True)
+    assert r.status_code == 200
+    assert "Out-of-range number" in r.get_data(as_text=True)
+    with seeded_client.application.app_context():
+        after = get_db().execute(
+            "SELECT count(*) AS n FROM work_entries WHERE project_id=?", (pid,)
+        ).fetchone()["n"]
+    assert after == before

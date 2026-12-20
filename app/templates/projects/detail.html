@@ -103,7 +103,7 @@
       <label class="field"><span>{{ t('proj.description') }}</span>
         <input type="text" name="description" required placeholder="…"></label>
       <label class="field"><span>{{ t('proj.date') }}</span>
-        <input type="date" name="date" value="2026-06-15" required></label>
+        <input type="date" name="date" value="{{ today }}" required></label>
       <label class="field"><span>{{ t('proj.hours') }}</span>
         <input type="number" step="0.5" name="hours" required></label>
       <label class="field"><span>{{ t('proj.worker') }}</span>
@@ -154,7 +154,7 @@
       <label class="field"><span>{{ t('proj.name') }}</span>
         <input type="text" name="material_name" required></label>
       <label class="field"><span>{{ t('proj.date') }}</span>
-        <input type="date" name="date" value="2026-06-15" required></label>
+        <input type="date" name="date" value="{{ today }}" required></label>
       <label class="field"><span>{{ t('proj.qty') }}</span>
         <input type="number" step="0.1" name="quantity" value="1" required></label>
       <label class="field"><span>{{ t('proj.unit_cost') }} (€)</span>
@@ -208,7 +208,7 @@
         <label class="field"><span>{{ t('proj.amount') }} (€)</span>
           <input type="number" step="0.01" name="amount" required></label>
         <label class="field"><span>{{ t('proj.date') }}</span>
-          <input type="date" name="date" value="2026-06-15" required></label>
+          <input type="date" name="date" value="{{ today }}" required></label>
       </div>
       <button class="btn sm primary" type="submit">＋ {{ t('proj.add_expense') }}</button>
     </form>
@@ -248,7 +248,7 @@
         <label class="field"><span>{{ t('proj.amount') }} (€)</span>
           <input type="number" step="0.01" name="amount" required></label>
         <label class="field"><span>{{ t('proj.date') }}</span>
-          <input type="date" name="date" value="2026-06-15" required></label>
+          <input type="date" name="date" value="{{ today }}" required></label>
       </div>
       <button class="btn sm primary" type="submit">＋ {{ t('proj.add_invoice') }}</button>
     </form>

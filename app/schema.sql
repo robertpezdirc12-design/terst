@@ -87,6 +87,7 @@ CREATE TABLE IF NOT EXISTS documents (
     company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
     filename TEXT NOT NULL,
     stored_path TEXT NOT NULL,
+    content BLOB,
     kind TEXT DEFAULT 'other',                  -- invoice | spreadsheet | report | other
     size INTEGER NOT NULL DEFAULT 0,
     summary TEXT DEFAULT '',                    -- deterministic parse result (JSON text)

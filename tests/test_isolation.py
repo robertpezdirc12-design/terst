@@ -45,8 +45,9 @@ def two_companies(app):
             " WHERE p.company_id=(SELECT id FROM companies WHERE owner_id="
             "(SELECT id FROM users WHERE email='a@t.si')) LIMIT 1"
         ).fetchone()
-    # give A a document (uploads require the Professional plan)
-    a.post("/billing/switch/professional", follow_redirects=True)
+    # Test fixture grants an entitlement directly; users cannot self-upgrade.
+    from tests.helpers import assign_plan
+    assign_plan(app, "a@t.si", "professional")
     a.post("/documents/", data={
         "file": (io.BytesIO(b"sku,qty,price\nA,2,10\nB,3,10\n"),
                  "alpha_stock.csv"),
@@ -125,6 +126,9 @@ def test_b_cannot_delete_a_entry(two_companies):
 def test_b_cannot_delete_a_document(two_companies):
     if not two_companies["doc_a"]:
         pytest.skip("no document for A")
+    download = two_companies["b"].get(
+        f"/documents/{two_companies['doc_a']}/download")
+    assert download.status_code == 404
     two_companies["b"].post(
         f"/documents/{two_companies['doc_a']}/delete", follow_redirects=True)
     with two_companies["a"].application.app_context():

@@ -16,13 +16,13 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <div style="font-size:30px">📎</div>
     <strong>{{ t('doc.upload') }}</strong>
-    <input type="file" name="file" accept=".csv,.txt,.json" required>
+    <input type="file" name="file" accept=".csv,.txt,.json,.pdf,.xlsx,.xlsm" required>
     <div class="mt">
       <button class="btn primary" type="submit">{{ t('an.upload') }}</button>
     </div>
     <div class="faint mt">
-      {% if ai.configured %}<span class="badge success">AI ✓</span>{% else %}<span class="badge warning">AI ✗</span>{% endif %}
-      {{ ai.label }} · {{ t('common.engine') }}
+      <span class="badge info">{{ t('common.engine') }}</span>
+      {{ t('common.ai_note') }}
     </div>
   </form>
 </div>
@@ -40,11 +40,14 @@
           {{ (d.size / 1024)|round(1) }} KB · {{ d.uploaded_at }}
         </div>
       </div>
+      <div style="display:flex;gap:6px;align-items:center">
+      <a class="btn sm" href="{{ url_for('documents.download', did=d.id) }}">{{ t('doc.download') }}</a>
       <form method="post" action="{{ url_for('documents.delete', did=d.id) }}"
             onsubmit="return confirm('{{ t('proj.confirm_delete') }}')">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <button class="btn sm danger" type="submit">{{ t('doc.delete') }}</button>
       </form>
+      </div>
     </div>
     <div class="doc-parse">
       {% if s["parsed"] %}
