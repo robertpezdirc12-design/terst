@@ -9,6 +9,7 @@
     <a class="btn primary" href="{{ url_for('auth.register') }}">{{ t('landing.cta') }}</a>
     <a class="btn" href="#how">{{ t('landing.cta2') }}</a>
   </div>
+  <p class="faint mt">{{ t('landing.pricing_note') }}</p>
 </div>
 
 <section class="landing-section">
@@ -47,8 +48,10 @@
     <div>
       {% if demo %}
       <div class="card" style="margin:0">
-        <div class="card-title">{{ t('an.total_recoverable') }}</div>
-        <div style="font-size:38px;font-weight:800;color:var(--red)">€ {{ '%.2f'|format(demo.total) }}</div>
+        <div class="card-title">{{ t('landing.demo_summary') }}</div>
+        <div class="faint">{{ t('an.actual_loss') }}: <strong>{{ demo.actual_loss|fmt_number(0) }} €</strong></div>
+        <div class="faint">{{ t('an.unbilled_potential') }}: <strong>{{ demo.unbilled|fmt_number(0) }} €</strong></div>
+        <div class="faint">{{ t('an.risk_indicators') }}: {{ demo.risk_count }}</div>
         <div class="faint">{{ t('landing.demo_note') }}</div>
         <div class="faint">{{ t('an.findings') }}: {{ demo.n }} · {{ t('an.severity.critical') }}: {{ demo.crit }}</div>
         {% if demo.top %}

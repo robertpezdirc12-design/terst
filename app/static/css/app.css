@@ -18,7 +18,8 @@
 }
 
 * { box-sizing: border-box; }
-html, body { margin: 0; padding: 0; }
+html, body { margin: 0; padding: 0; max-width: 100%; }
+body { overflow-x: hidden; }
 body {
   background: var(--bg);
   color: var(--text);
@@ -136,7 +137,13 @@ a:hover { text-decoration: underline; }
 .mt { margin-top: 18px; }
 
 /* ---------- tables ---------- */
-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.content, .grid, .card { min-width: 0; }
+table {
+  width: 100%; max-width: 100%; border-collapse: collapse; font-size: 13.5px;
+  display: block; overflow-x: auto; overscroll-behavior-x: contain;
+}
+.card svg { display: block; max-width: 100%; height: auto; }
+.card > svg[viewBox] { width: 100%; }
 th { text-align: left; color: var(--faint); font-weight: 600; font-size: 12px;
      text-transform: uppercase; letter-spacing: .4px; padding: 10px 12px;
      border-bottom: 1px solid var(--border); }
@@ -306,6 +313,13 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 .upload-zone { border: 2px dashed var(--border); border-radius: 14px; padding: 30px; text-align: center; color: var(--muted); }
 .upload-zone input { margin-top: 12px; }
 .error-page { text-align: center; padding: 80px 20px; }
+.site-footer { display:flex; gap:18px; flex-wrap:wrap; padding:0 28px 24px; font-size:12px; color:var(--faint); }
+.site-footer a { color:var(--muted); }
+.legal-details { display:grid; grid-template-columns:minmax(150px, 220px) 1fr; gap:12px; }
+.legal-details dt { color:var(--muted); font-weight:700; }
+.legal-details dd { margin:0; overflow-wrap:anywhere; }
+.card h2 { font-size:17px; margin:24px 0 6px; }
+.card h2:first-child { margin-top:0; }
 .error-page h1 { font-size: 64px; margin: 0; color: var(--faint); }
 .right { text-align: right; }
 .tl { list-style: none; padding: 0; margin: 0; }

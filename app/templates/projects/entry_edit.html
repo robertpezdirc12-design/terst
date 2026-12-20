@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}{{ t('proj.edit_entry') }} — {{ t('app.name') }}{% endblock %}
+{% block pagetitle %}{{ t('proj.edit_entry') }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>{{ t('proj.edit_entry') }}</h1>
+    <p><a href="{{ url_for('dashboard.project_detail', pid=entry.project_id) }}">{{ t('common.back') }}</a></p></div>
+</div>
+<div class="card">
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% if kind == 'work' %}
+      <label class="field"><span>{{ t('proj.description') }}</span>
+        <input name="description" required value="{{ values.get('description', entry.description) }}"></label>
+      <div class="form-row">
+        <label class="field"><span>{{ t('proj.date') }}</span>
+          <input type="date" name="date" required value="{{ values.get('date', entry.date) }}"></label>
+        <label class="field"><span>{{ t('proj.hours') }}</span>
+          <input type="number" name="hours" min="0.1" step="0.1" required value="{{ values.get('hours', entry.hours) }}"></label>
+        <label class="field"><span>{{ t('proj.worker') }}</span>
+          <input name="worker" value="{{ values.get('worker', entry.worker) }}"></label>
+        <label class="field"><span>{{ t('proj.rate') }}</span>
+          <input type="number" name="rate" min="0" step="0.01" required value="{{ values.get('rate', entry.hourly_rate) }}"></label>
+      </div>
+      <label class="check"><input type="checkbox" name="billable" {% if values.get('billable', entry.billable) %}checked{% endif %}> {{ t('proj.billable') }}</label>
+      <label class="check"><input type="checkbox" name="invoiced" {% if values.get('invoiced', entry.invoiced) %}checked{% endif %}> {{ t('proj.invoiced_flag') }}</label>
+    {% elif kind == 'material' %}
+      <label class="field"><span>{{ t('proj.material_name') }}</span>
+        <input name="name" required value="{{ values.get('name', entry.name) }}"></label>
+      <div class="form-row">
+        <label class="field"><span>{{ t('proj.date') }}</span>
+          <input type="date" name="date" required value="{{ values.get('date', entry.date) }}"></label>
+        <label class="field"><span>{{ t('proj.qty') }}</span>
+          <input type="number" name="quantity" min="0.1" step="0.1" required value="{{ values.get('quantity', entry.quantity) }}"></label>
+        <label class="field"><span>{{ t('proj.unit_cost') }}</span>
+          <input type="number" name="unit_cost" min="0" step="0.01" required value="{{ values.get('unit_cost', entry.unit_cost) }}"></label>
+      </div>
+      <label class="check"><input type="checkbox" name="billable" {% if values.get('billable', entry.billable) %}checked{% endif %}> {{ t('proj.billable') }}</label>
+      <label class="check"><input type="checkbox" name="invoiced" {% if values.get('invoiced', entry.invoiced) %}checked{% endif %}> {{ t('proj.invoiced_flag') }}</label>
+    {% elif kind == 'expense' %}
+      <div class="form-row">
+        <label class="field"><span>{{ t('proj.category') }}</span>
+          <select name="category">{% for c in ['transport','equipment','subcontract','permits','other'] %}
+            <option value="{{ c }}" {% if values.get('category', entry.category) == c %}selected{% endif %}>{{ t('proj.cat.' + c) }}</option>{% endfor %}
+          </select></label>
+        <label class="field"><span>{{ t('proj.description') }}</span>
+          <input name="description" value="{{ values.get('description', entry.description) }}"></label>
+        <label class="field"><span>{{ t('proj.amount') }}</span>
+          <input type="number" name="amount" min="0.01" step="0.01" required value="{{ values.get('amount', entry.amount) }}"></label>
+        <label class="field"><span>{{ t('proj.date') }}</span>
+          <input type="date" name="date" required value="{{ values.get('date', entry.date) }}"></label>
+      </div>
+    {% else %}
+      <div class="form-row">
+        <label class="field"><span>{{ t('proj.number') }}</span>
+          <input name="number" required value="{{ values.get('number', entry.number) }}"></label>
+        <label class="field"><span>{{ t('proj.amount') }}</span>
+          <input type="number" name="amount" min="0.01" step="0.01" required value="{{ values.get('amount', entry.amount) }}"></label>
+        <label class="field"><span>{{ t('proj.date') }}</span>
+          <input type="date" name="date" required value="{{ values.get('date', entry.date) }}"></label>
+        <label class="field"><span>{{ t('proj.due_date') }}</span>
+          <input type="date" name="due_date" value="{{ values.get('due_date', entry.due_date or '') }}"></label>
+        <label class="field"><span>{{ t('proj.status') }}</span>
+          <select name="status">{% for status in ['draft','sent','paid'] %}
+            <option value="{{ status }}" {% if values.get('status', entry.status) == status %}selected{% endif %}>{{ t('proj.status.' + status) }}</option>{% endfor %}
+          </select></label>
+      </div>
+      <p class="faint">{{ t('proj.invoice_revenue_note') }}</p>
+    {% endif %}
+    <div class="page-actions">
+      <button class="btn primary" type="submit">{{ t('proj.save') }}</button>
+      <a class="btn" href="{{ url_for('dashboard.project_detail', pid=entry.project_id) }}">{{ t('common.cancel') }}</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

@@ -71,6 +71,10 @@
         <form class="topbar-search" method="get" action="{{ url_for('dashboard.projects_list') }}">
           <input type="search" name="q" placeholder="{{ t('nav.search') }}"
                  value="{{ request.args.get('q', '') }}">
+          {% if request.path.startswith('/dashboard/projects') %}
+          <input type="hidden" name="sort" value="{{ request.args.get('sort','date_desc') }}">
+          <input type="hidden" name="status" value="{{ request.args.get('status','') }}">
+          {% endif %}
         </form>
         {% endif %}
         <span class="engine-badge" title="{{ t('common.ai_note') }}">⚙ {{ t('common.engine') }}</span>
@@ -91,8 +95,14 @@
     {% endwith %}
 
     <div class="content">
+      {% if demo_mode %}<div class="note demo-banner">{{ t('app.demo_banner') }}</div>{% endif %}
       {% block content %}{% endblock %}
     </div>
+    <footer class="site-footer">
+      <a href="{{ url_for('main.terms') }}">{{ t('legal.terms') }}</a>
+      <a href="{{ url_for('main.privacy') }}">{{ t('legal.privacy') }}</a>
+      <a href="{{ url_for('main.provider') }}">{{ t('legal.provider') }}</a>
+    </footer>
   </main>
 </div>
 {% block scripts %}{% endblock %}

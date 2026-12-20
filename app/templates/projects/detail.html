@@ -20,24 +20,24 @@
 <div class="grid grid-4">
   <div class="kpi">
     <div class="label">{{ t('proj.quoted') }}</div>
-    <div class="value" style="font-size:22px">{{ '%.0f'|format(project['quoted_amount']) }} €</div>
+    <div class="value" style="font-size:22px">{{ project['quoted_amount']|fmt_number(0) }} €</div>
   </div>
   <div class="kpi">
     <div class="label">{{ t('proj.cost') }}</div>
-    <div class="value" style="font-size:22px">{{ '%.0f'|format(calc.total_cost) }} €</div>
-    <div class="delta">{{ t('proj.hours') }} {{ '%.1f'|format(calc.hours) }} h</div>
+    <div class="value" style="font-size:22px">{{ calc.total_cost|fmt_number(0) }} €</div>
+    <div class="delta">{{ t('proj.hours') }} {{ calc.hours|fmt_number(1) }} h</div>
   </div>
   <div class="kpi">
     <div class="label">{{ t('proj.invoiced') }}</div>
-    <div class="value" style="font-size:22px">{{ '%.0f'|format(calc.invoiced) }} €</div>
-    <div class="delta">{{ t('proj.expenses') }} {{ '%.0f'|format(calc.expenses) }} €</div>
+    <div class="value" style="font-size:22px">{{ calc.invoiced|fmt_number(0) }} €</div>
+    <div class="delta">{{ t('proj.expenses') }} {{ calc.expenses|fmt_number(0) }} €</div>
   </div>
   <div class="kpi {{ 'good' if calc.profit > 0 else 'bad' }}">
     <div class="label">{{ t('proj.margin') }}</div>
     <div class="value" style="font-size:22px">
-      {% if calc.margin is not none %}{{ '%.1f'|format(calc.margin * 100) }}%{% else %}—{% endif %}
+      {% if calc.margin is not none %}{{ (calc.margin * 100)|fmt_number(1) }}%{% else %}—{% endif %}
     </div>
-    <div class="delta">{{ t('proj.profit') }} {{ '%.0f'|format(calc.profit) }} €</div>
+    <div class="delta">{% if project['status'] == 'active' %}{{ t('proj.running_margin_note') }} · {% endif %}{{ t('proj.profit') }} {{ calc.profit|fmt_number(0) }} €</div>
   </div>
 </div>
 
@@ -51,7 +51,7 @@
         <h3><span class="badge {{ f.severity }}">{{ t('an.severity.' + f.severity) }}</span> {{ t(f.title_key) }}</h3>
         <p>{{ t(f.desc_key) }}</p>
       </div>
-      <div class="finding-amount"><div class="amt">{{ '%.0f'|format(f.amount) }} €</div>
+      <div class="finding-amount"><div class="amt">{{ f.amount|fmt_number(0) }} €</div>
         <div class="lbl">{{ t('an.amount') }}</div></div>
     </div>
     <div class="finding-body">
@@ -66,7 +66,7 @@
 {# ---- work log ---- #}
 <div class="card mt">
   <div class="card-title">{{ t('proj.worklog') }}
-    <span class="faint">{{ '%.1f'|format(calc.hours) }} h · {{ '%.0f'|format(calc.labor) }} €</span>
+    <span class="faint">{{ calc.hours|fmt_number(1) }} h · {{ calc.labor|fmt_number(0) }} €</span>
   </div>
   <table>
     <thead><tr><th>{{ t('proj.date') }}</th><th>{{ t('proj.description') }}</th><th>{{ t('proj.worker') }}</th>
@@ -75,7 +75,7 @@
     <tbody>
     {% for w in work %}
     <tr>
-      <td class="muted">{{ w.date }}</td>
+      <td class="muted">{{ w.date|fmt_date }}</td>
       <td>{{ w.description }}</td>
       <td class="muted">{{ w.worker }}</td>
       <td class="num">{{ w.hours }}</td>
@@ -84,8 +84,9 @@
       <td><span class="badge {{ 'success' if w.invoiced else 'critical' }}">
         {{ t('proj.invoiced_flag') if w.invoiced else '✗' }}</span></td>
       <td class="right">
+        <a class="btn sm" href="{{ url_for('dashboard.entry_edit', table='work_entries', eid=w.id) }}" aria-label="{{ t('proj.edit_entry') }}">✎</a>
         <form method="post" action="{{ url_for('dashboard.entry_delete', table='work_entries', eid=w.id) }}"
-              style="display:inline" onsubmit="return confirm('{{ t('proj.confirm_delete') }}')">
+              style="display:inline" onsubmit="return confirm({{ t('proj.confirm_delete', item=w.description)|tojson }})">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <button class="btn sm danger" type="submit">✕</button>
         </form>
@@ -101,15 +102,15 @@
     <input type="hidden" name="kind" value="work">
     <div class="form-row">
       <label class="field"><span>{{ t('proj.description') }}</span>
-        <input type="text" name="description" required placeholder="…"></label>
+        <input type="text" name="description" required placeholder="…" value="{{ entry_draft.get('values', {}).get('description','') if entry_draft.get('kind') == 'work' else '' }}"></label>
       <label class="field"><span>{{ t('proj.date') }}</span>
-        <input type="date" name="date" value="{{ today }}" required></label>
+        <input type="date" name="date" value="{{ entry_draft.get('values', {}).get('date', today) if entry_draft.get('kind') == 'work' else today }}" required></label>
       <label class="field"><span>{{ t('proj.hours') }}</span>
-        <input type="number" step="0.5" name="hours" required></label>
+        <input type="number" step="0.5" min="0.1" name="hours" value="{{ entry_draft.get('values', {}).get('hours','') if entry_draft.get('kind') == 'work' else '' }}" required></label>
       <label class="field"><span>{{ t('proj.worker') }}</span>
-        <input type="text" name="worker"></label>
+        <input type="text" name="worker" value="{{ entry_draft.get('values', {}).get('worker','') if entry_draft.get('kind') == 'work' else '' }}"></label>
       <label class="field"><span>{{ t('proj.rate') }}</span>
-        <input type="number" step="0.01" name="rate" required></label>
+        <input type="number" min="0" step="0.01" name="rate" value="{{ entry_draft.get('values', {}).get('rate','') if entry_draft.get('kind') == 'work' else '' }}" required></label>
     </div>
     <label class="check"><input type="checkbox" name="billable" checked> {{ t('proj.billable') }}</label>
     <label class="check"><input type="checkbox" name="invoiced"> {{ t('proj.invoiced_flag') }}</label>
@@ -120,23 +121,24 @@
 {# ---- materials ---- #}
 <div class="card mt">
   <div class="card-title">{{ t('proj.materials') }}
-    <span class="faint">{{ '%.0f'|format(calc.materials) }} € · {{ t('proj.est_materials') }} {{ '%.0f'|format(project['estimated_material_cost']) }} €</span>
+    <span class="faint">{{ calc.materials|fmt_number(0) }} € · {{ t('proj.est_materials') }} {{ project['estimated_material_cost']|fmt_number(0) }} €</span>
   </div>
   <table>
-    <thead><tr><th>{{ t('proj.date') }}</th><th>{{ t('proj.name') }}</th>
+      <thead><tr><th>{{ t('proj.date') }}</th><th>{{ t('proj.material_name') }}</th>
       <th class="num">{{ t('proj.qty') }}</th><th class="num">{{ t('proj.unit_cost') }}</th>
       <th class="num">Σ</th><th>{{ t('proj.invoiced_flag') }}</th><th></th></tr></thead>
     <tbody>
     {% for m in materials %}
     <tr>
-      <td class="muted">{{ m.date }}</td><td>{{ m.name }}</td>
+      <td class="muted">{{ m.date|fmt_date }}</td><td>{{ m.name }}</td>
       <td class="num">{{ m.quantity }}</td><td class="num">{{ m.unit_cost }} €</td>
-      <td class="num"><strong>{{ '%.2f'|format(m.quantity * m.unit_cost) }} €</strong></td>
+      <td class="num"><strong>{{ (m.quantity * m.unit_cost)|fmt_number(2) }} €</strong></td>
       <td><span class="badge {{ 'success' if m.invoiced else 'critical' }}">
         {{ t('proj.invoiced_flag') if m.invoiced else '✗' }}</span></td>
       <td class="right">
+        <a class="btn sm" href="{{ url_for('dashboard.entry_edit', table='materials', eid=m.id) }}" aria-label="{{ t('proj.edit_entry') }}">✎</a>
         <form method="post" action="{{ url_for('dashboard.entry_delete', table='materials', eid=m.id) }}"
-              style="display:inline" onsubmit="return confirm('{{ t('proj.confirm_delete') }}')">
+              style="display:inline" onsubmit="return confirm({{ t('proj.confirm_delete', item=m.name)|tojson }})">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <button class="btn sm danger" type="submit">✕</button>
         </form>
@@ -151,14 +153,14 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="kind" value="material">
     <div class="form-row">
-      <label class="field"><span>{{ t('proj.name') }}</span>
-        <input type="text" name="material_name" required></label>
+      <label class="field"><span>{{ t('proj.material_name') }}</span>
+        <input type="text" name="material_name" value="{{ entry_draft.get('values', {}).get('material_name','') if entry_draft.get('kind') == 'material' else '' }}" required></label>
       <label class="field"><span>{{ t('proj.date') }}</span>
-        <input type="date" name="date" value="{{ today }}" required></label>
+        <input type="date" name="date" value="{{ entry_draft.get('values', {}).get('date', today) if entry_draft.get('kind') == 'material' else today }}" required></label>
       <label class="field"><span>{{ t('proj.qty') }}</span>
-        <input type="number" step="0.1" name="quantity" value="1" required></label>
+        <input type="number" min="0.1" step="0.1" name="quantity" value="{{ entry_draft.get('values', {}).get('quantity','1') if entry_draft.get('kind') == 'material' else '1' }}" required></label>
       <label class="field"><span>{{ t('proj.unit_cost') }} (€)</span>
-        <input type="number" step="0.01" name="unit_cost" required></label>
+        <input type="number" min="0" step="0.01" name="unit_cost" value="{{ entry_draft.get('values', {}).get('unit_cost','') if entry_draft.get('kind') == 'material' else '' }}" required></label>
     </div>
     <label class="check"><input type="checkbox" name="billable" checked> {{ t('proj.billable') }}</label>
     <label class="check"><input type="checkbox" name="invoiced"> {{ t('proj.invoiced_flag') }}</label>
@@ -169,20 +171,21 @@
 <div class="grid grid-2 mt">
   {# ---- expenses ---- #}
   <div class="card">
-    <div class="card-title">{{ t('proj.expenses') }} <span class="faint">{{ '%.0f'|format(calc.expenses) }} €</span></div>
+    <div class="card-title">{{ t('proj.expenses') }} <span class="faint">{{ calc.expenses|fmt_number(0) }} €</span></div>
     <table>
       <thead><tr><th>{{ t('proj.date') }}</th><th>{{ t('proj.category') }}</th>
         <th>{{ t('proj.description') }}</th><th class="num">{{ t('proj.amount') }}</th><th></th></tr></thead>
       <tbody>
       {% for e in expenses %}
       <tr>
-        <td class="muted">{{ e.date }}</td>
+        <td class="muted">{{ e.date|fmt_date }}</td>
         <td><span class="badge warning">{{ t('proj.cat.' + e.category) }}</span></td>
         <td>{{ e.description }}</td>
-        <td class="num">{{ '%.2f'|format(e.amount) }} €</td>
+        <td class="num">{{ e.amount|fmt_number(2) }} €</td>
         <td class="right">
+          <a class="btn sm" href="{{ url_for('dashboard.entry_edit', table='expenses', eid=e.id) }}" aria-label="{{ t('proj.edit_entry') }}">✎</a>
           <form method="post" action="{{ url_for('dashboard.entry_delete', table='expenses', eid=e.id) }}"
-                style="display:inline" onsubmit="return confirm('{{ t('proj.confirm_delete') }}')">
+                style="display:inline" onsubmit="return confirm({{ t('proj.confirm_delete', item=e.description or e.category)|tojson }})">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <button class="btn sm danger" type="submit">✕</button>
           </form>
@@ -200,15 +203,15 @@
         <label class="field"><span>{{ t('proj.category') }}</span>
           <select name="category">
             {% for c in ['transport','equipment','subcontract','permits','other'] %}
-            <option value="{{ c }}">{{ t('proj.cat.' + c) }}</option>
+            <option value="{{ c }}" {% if entry_draft.get('kind') == 'expense' and entry_draft.get('values', {}).get('category') == c %}selected{% endif %}>{{ t('proj.cat.' + c) }}</option>
             {% endfor %}
           </select></label>
         <label class="field"><span>{{ t('proj.description') }}</span>
-          <input type="text" name="description"></label>
+          <input type="text" name="description" value="{{ entry_draft.get('values', {}).get('description','') if entry_draft.get('kind') == 'expense' else '' }}"></label>
         <label class="field"><span>{{ t('proj.amount') }} (€)</span>
-          <input type="number" step="0.01" name="amount" required></label>
+          <input type="number" min="0.01" step="0.01" name="amount" value="{{ entry_draft.get('values', {}).get('amount','') if entry_draft.get('kind') == 'expense' else '' }}" required></label>
         <label class="field"><span>{{ t('proj.date') }}</span>
-          <input type="date" name="date" value="{{ today }}" required></label>
+          <input type="date" name="date" value="{{ entry_draft.get('values', {}).get('date', today) if entry_draft.get('kind') == 'expense' else today }}" required></label>
       </div>
       <button class="btn sm primary" type="submit">＋ {{ t('proj.add_expense') }}</button>
     </form>
@@ -216,40 +219,52 @@
 
   {# ---- invoices ---- #}
   <div class="card">
-    <div class="card-title">{{ t('proj.invoices') }} <span class="faint">{{ '%.0f'|format(calc.invoiced) }} €</span></div>
+    <div class="card-title">{{ t('proj.invoices') }} <span class="faint">{{ calc.invoiced|fmt_number(0) }} €</span></div>
     <table>
       <thead><tr><th>{{ t('proj.number') }}</th><th>{{ t('proj.date') }}</th>
-        <th class="num">{{ t('proj.amount') }}</th><th>{{ t('proj.status') }}</th><th></th></tr></thead>
+        <th>{{ t('proj.due_date') }}</th><th class="num">{{ t('proj.amount') }}</th><th>{{ t('proj.status') }}</th><th></th></tr></thead>
       <tbody>
       {% for i in invoices %}
       <tr>
-        <td>{{ i.number }}</td><td class="muted">{{ i.date }}</td>
-        <td class="num">{{ '%.2f'|format(i.amount) }} €</td>
-        <td><span class="badge {{ i.status }}">{{ t('proj.status.' + i.status) if i.status in ['active','completed','cancelled'] else i.status }}</span></td>
+        <td>{{ i.number }}</td><td class="muted">{{ i.date|fmt_date }}</td>
+        <td class="muted">{% if i.due_date %}{{ i.due_date|fmt_date }}{% if i.status == 'sent' and i.due_date < today %} · <span class="badge critical">{{ t('proj.overdue') }}</span>{% endif %}{% else %}—{% endif %}</td>
+        <td class="num">{{ i.amount|fmt_number(2) }} €</td>
+        <td><span class="badge {{ i.status }}">{{ t('proj.status.' + i.status) }}</span></td>
         <td class="right">
+          <a class="btn sm" href="{{ url_for('dashboard.entry_edit', table='invoices', eid=i.id) }}" aria-label="{{ t('proj.edit_entry') }}">✎</a>
           <form method="post" action="{{ url_for('dashboard.entry_delete', table='invoices', eid=i.id) }}"
-                style="display:inline" onsubmit="return confirm('{{ t('proj.confirm_delete') }}')">
+                style="display:inline" onsubmit="return confirm({{ t('proj.confirm_delete', item=i.number)|tojson }})">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <button class="btn sm danger" type="submit">✕</button>
           </form>
         </td>
       </tr>
       {% else %}
-      <tr><td colspan="5" class="faint">{{ t('dash.no_data') }}</td></tr>
+      <tr><td colspan="6" class="faint">{{ t('dash.no_data') }}</td></tr>
       {% endfor %}
       </tbody>
     </table>
+    <p class="faint">{{ t('proj.invoice_revenue_note') }}</p>
     <form method="post" action="{{ url_for('dashboard.project_add_entry', pid=project.id) }}" class="mt">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <input type="hidden" name="kind" value="invoice">
       <div class="form-row">
         <label class="field"><span>{{ t('proj.number') }}</span>
-          <input type="text" name="number" required placeholder="INV-2026-011"></label>
+          <input type="text" name="number" value="{{ entry_draft.get('values', {}).get('number','') if entry_draft.get('kind') == 'invoice' else '' }}" required placeholder="INV-2026-011"></label>
         <label class="field"><span>{{ t('proj.amount') }} (€)</span>
-          <input type="number" step="0.01" name="amount" required></label>
+          <input type="number" min="0.01" step="0.01" name="amount" value="{{ entry_draft.get('values', {}).get('amount','') if entry_draft.get('kind') == 'invoice' else '' }}" required></label>
         <label class="field"><span>{{ t('proj.date') }}</span>
-          <input type="date" name="date" value="{{ today }}" required></label>
+          <input type="date" name="date" value="{{ entry_draft.get('values', {}).get('date', today) if entry_draft.get('kind') == 'invoice' else today }}" required></label>
+        <label class="field"><span>{{ t('proj.due_date') }}</span>
+          <input type="date" name="due_date" value="{{ entry_draft.get('values', {}).get('due_date','') if entry_draft.get('kind') == 'invoice' else '' }}"></label>
+        <label class="field"><span>{{ t('proj.status') }}</span>
+          <select name="invoice_status">
+            {% for status in ['draft','sent','paid'] %}
+            <option value="{{ status }}" {% if (entry_draft.get('kind') == 'invoice' and entry_draft.get('values', {}).get('invoice_status','sent') == status) or (entry_draft.get('kind') != 'invoice' and status == 'sent') %}selected{% endif %}>{{ t('proj.status.' + status) }}</option>
+            {% endfor %}
+          </select></label>
       </div>
+      <p class="faint">{{ t('proj.invoice_revenue_note') }}</p>
       <button class="btn sm primary" type="submit">＋ {{ t('proj.add_invoice') }}</button>
     </form>
   </div>

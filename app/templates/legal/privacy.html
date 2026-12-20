@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}{{ t('legal.privacy') }}{% endblock %}
+{% block pagetitle %}{{ t('legal.privacy') }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>{{ t('legal.privacy') }}</h1></div></div>
+<div class="note">{{ t('legal.draft_note') }}</div>
+<div class="card mt">
+  <h2>{{ t('legal.privacy.controller_title') }}</h2>
+  <p>{{ legal.provider_name or t('legal.todo') }} · {{ legal.provider_address or t('legal.todo') }}</p>
+  <p>{{ t('legal.privacy.purpose') }}</p>
+  <h2>{{ t('legal.privacy.data_title') }}</h2><p>{{ t('legal.privacy.data') }}</p>
+  <h2>{{ t('legal.privacy.ai_title') }}</h2><p>{{ t('legal.privacy.ai') }}</p>
+  <h2>{{ t('legal.privacy.storage_title') }}</h2><p>{{ t('legal.privacy.storage') }}</p>
+  <h2>{{ t('legal.privacy.rights_title') }}</h2><p>{{ t('legal.privacy.rights') }}</p>
+  <h2>{{ t('legal.contact') }}</h2><p>{% if legal.contact_email %}<a href="mailto:{{ legal.contact_email }}">{{ legal.contact_email }}</a>{% else %}{{ t('legal.todo') }}{% endif %}</p>
+</div>
+{% endblock %}

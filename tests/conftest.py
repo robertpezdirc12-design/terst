@@ -96,7 +96,7 @@ def seeded_client(client, auth):
             "WHERE u.email=?", ("t@t.si",),
         ).fetchone()
         conn.execute(
-            "UPDATE subscriptions SET tier='professional' WHERE company_id=?",
+            "UPDATE subscriptions SET tier='professional', status='active' WHERE company_id=?",
             (company["id"],),
         )
         conn.commit()

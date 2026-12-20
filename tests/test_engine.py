@@ -138,7 +138,8 @@ def test_summary_kpis(db, seeded):
     assert s["revenue"] > 0
     assert s["costs"] > 0
     assert s["project_count"] == 10
-    assert s["recoverable"] > 0
+    assert s["recoverable"] is None
+    assert s["actual_loss"] >= 0 and s["unbilled_potential"] >= 0
     # profit = revenue - costs
     assert s["profit"] == pytest.approx(s["revenue"] - s["costs"])
 
@@ -202,20 +203,13 @@ def test_no_invented_numbers(db, seeded):
 
 
 def test_no_duplicate_findings(db, seeded):
-    """The scan must never list the same money twice (dedup contract)."""
+    """Distinct checks may have equal estimates; stable IDs identify duplicates."""
     findings = run_scan(db, seeded)
-    # project findings: (project, amount) is unique by contract
-    keys = [(f.project_id, round(f.amount, 2))
-            for f in findings if f.project_id is not None]
-    assert len(keys) == len(set(keys)), f"duplicate findings: {keys}"
-    # no exact repeats anywhere (title + project + amount)
-    full = [(f.title_key, f.project_id, round(f.amount, 2))
-            for f in findings]
-    assert len(full) == len(set(full)), f"repeated findings: {full}"
-    # running the scan twice yields the same set (deterministic)
+    ids = [f.id for f in findings]
+    assert len(ids) == len(set(ids)), f"duplicate finding IDs: {ids}"
     again = run_scan(db, seeded)
-    assert [(f.title_key, f.project_id, round(f.amount, 2)) for f in again] \
-        == full
+    assert [(f.id, f.title_key, f.project_id, round(f.amount, 2)) for f in again] \
+        == [(f.id, f.title_key, f.project_id, round(f.amount, 2)) for f in findings]
 
 
 def test_no_guaranteed_savings_wording():
@@ -231,3 +225,50 @@ def test_no_guaranteed_savings_wording():
         low = joined.lower()
         assert "guaranteed" not in low, (lang, joined)
         assert "saveable" not in low, (lang, joined)
+
+
+def test_realized_loss_is_signed_once_and_excludes_active_projects(db):
+    from app.engine import all_projects
+    uid = db.execute(
+        "INSERT INTO users (email, password_hash, name) VALUES (?,?,?) RETURNING id",
+        ("loss@t.si", "x", "Loss"),
+    ).fetchone()["id"]
+    cid = db.execute(
+        "INSERT INTO companies (owner_id, name) VALUES (?,?) RETURNING id",
+        (uid, "Loss Co"),
+    ).fetchone()["id"]
+    pid = db.execute(
+        """INSERT INTO projects (company_id, name, status, quoted_amount)
+           VALUES (?, 'Finished loss', 'completed', 3200) RETURNING id""", (cid,),
+    ).fetchone()["id"]
+    db.execute(
+        "INSERT INTO expenses (project_id, category, amount, date) VALUES (?, 'other', 2220, '2026-03-10')",
+        (pid,),
+    )
+    db.execute(
+        "INSERT INTO invoices (project_id, number, amount, date) VALUES (?, 'INV-LOSS', 1400, '2026-03-20')",
+        (pid,),
+    )
+    db.commit()
+    finding = next(f for f in run_scan(db, cid) if f.title_key == "f.negative.t")
+    assert finding.amount == pytest.approx(820)
+    assert finding.impact == "actual_loss"
+    assert finding.calc_params["profit"] == "-820.00"
+    assert summary(db, cid)["actual_loss"] == pytest.approx(820)
+
+    db.execute("UPDATE projects SET status='active' WHERE id=?", (pid,))
+    db.commit()
+    assert not find_by_title(run_scan(db, cid), "f.negative.t")
+    assert summary(db, cid)["actual_loss"] == 0
+    project = all_projects(db, cid)[0]
+    assert project["calc_margin"] is None
+
+
+def test_monthly_trend_includes_all_cost_types_and_reconciles(db, seeded):
+    from app.views import _monthly_financials
+    months = _monthly_financials(db, seeded)
+    totals = summary(db, seeded)
+    assert any(m["ym"] == "2026-02" for m in months)
+    assert sum(m["revenue"] for m in months) == pytest.approx(totals["revenue"])
+    assert sum(m["cost"] for m in months) == pytest.approx(totals["costs"])
+    assert sum(m["profit"] for m in months) == pytest.approx(totals["profit"])

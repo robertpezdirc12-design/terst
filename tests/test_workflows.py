@@ -287,9 +287,119 @@ def test_project_entry_rejects_negative_amounts(seeded_client):
         "hours": "-2", "rate": "25",
     }, follow_redirects=True)
     assert r.status_code == 200
-    assert "Out-of-range number" in r.get_data(as_text=True)
+    html = r.get_data(as_text=True)
+    assert "This entry is invalid" in html
+    assert 'name="hours"' in html and 'value="-2"' in html
+    assert "Invalid negative hours" in html
     with seeded_client.application.app_context():
         after = get_db().execute(
             "SELECT count(*) AS n FROM work_entries WHERE project_id=?", (pid,)
         ).fetchone()["n"]
     assert after == before
+
+
+def test_entry_edit_and_named_confirmed_delete(seeded_client):
+    from app.db import get_db
+    with seeded_client.application.app_context():
+        row = get_db().execute(
+            "SELECT id, project_id, description FROM work_entries ORDER BY id LIMIT 1"
+        ).fetchone()
+        eid, pid, old_description = row["id"], row["project_id"], row["description"]
+    edit = seeded_client.get(f"/dashboard/entries/work_entries/{eid}/edit")
+    assert edit.status_code == 200
+    assert old_description in edit.get_data(as_text=True)
+    updated = "Updated test record"
+    response = seeded_client.post(f"/dashboard/entries/work_entries/{eid}/edit", data={
+        "description": updated, "date": "2026-01-06", "hours": "2",
+        "worker": "Test worker", "rate": "25", "billable": "on",
+    }, follow_redirects=True)
+    assert response.status_code == 200
+    with seeded_client.application.app_context():
+        row = get_db().execute("SELECT description, hours FROM work_entries WHERE id=?", (eid,)).fetchone()
+        assert row["description"] == updated and row["hours"] == 2
+    detail = seeded_client.get(f"/dashboard/projects/{pid}")
+    assert f"Delete \\u201c{updated}\\u201d?" in detail.get_data(as_text=True)
+    deleted = seeded_client.post(f"/dashboard/entries/work_entries/{eid}/delete", data={}, follow_redirects=True)
+    assert deleted.status_code == 200
+    with seeded_client.application.app_context():
+        assert get_db().execute("SELECT id FROM work_entries WHERE id=?", (eid,)).fetchone() is None
+
+
+def test_password_reset_flow_when_mail_configured(auth, client, monkeypatch):
+    import app.auth as auth_module
+
+    auth()
+    monkeypatch.setenv("MAIL_SERVER", "smtp.example.test")
+    monkeypatch.setenv("MAIL_FROM", "support@example.test")
+    monkeypatch.setenv("PUBLIC_BASE_URL", "https://margin.example.test")
+    captured = {}
+
+    def capture_reset(email, link):
+        captured["email"] = email
+        captured["link"] = link
+        return True
+
+    monkeypatch.setattr(auth_module, "_mail_reset_link", capture_reset)
+    response = client.post("/auth/forgot-password", data={"email": "t@t.si"})
+    assert response.status_code == 200
+    assert captured["email"] == "t@t.si"
+    link_path = captured["link"].split("/auth", 1)[1]
+    response = client.post("/auth" + link_path, data={"password": "new-secret-123"})
+    assert response.status_code == 302
+    client.get("/auth/logout")
+    response = client.post("/auth/login", data={"email": "t@t.si", "password": "new-secret-123"})
+    assert response.status_code == 302
+
+
+def test_project_filters_and_search_empty_message(seeded_client):
+    response = seeded_client.get("/dashboard/projects?status=active&sort=date_asc")
+    text = response.get_data(as_text=True)
+    assert response.status_code == 200
+    assert "Boiler maintenance contract" in text
+    assert "Kitchen renovation" not in text
+    assert "Not final" in text
+    response = seeded_client.get("/dashboard/projects?q=definitely-no-project-match")
+    assert "No results for this search." in response.get_data(as_text=True)
+
+
+def test_report_month_range_limits_financial_table(seeded_client):
+    response = seeded_client.get("/reports/?start=2026-03&end=2026-04")
+    text = response.get_data(as_text=True)
+    assert response.status_code == 200
+    assert "March 2026" in text
+    assert "April 2026" in text
+    assert "February 2026" not in text
+    assert "May 2026" not in text
+    assert "Loss, unbilled and risk indicators use the full history" in text
+
+
+def test_slovenian_404_has_back_link(client):
+    response = client.get("/path-that-does-not-exist?lang=sl")
+    text = response.get_data(as_text=True)
+    assert response.status_code == 404
+    assert "Strani ni mogoče najti." in text
+    assert "Nazaj" in text
+
+
+def test_landing_signup_and_billing_do_not_promise_free_plan(client, auth):
+    landing = client.get("/?lang=en").get_data(as_text=True)
+    assert "not a free subscription" in landing
+    auth()
+    billing = client.get("/billing/").get_data(as_text=True)
+    assert "not an active paid subscription" in billing
+    assert "Plan features are not advertised" in billing
+
+
+def test_slovenian_number_and_date_formats(seeded_client):
+    response = seeded_client.get("/dashboard/projects?lang=sl")
+    text = response.get_data(as_text=True)
+    assert response.status_code == 200
+    assert "8.500 €" in text
+    import re
+    match = re.search(r'href="/dashboard/projects/(\d+)"', text)
+    assert match
+    detail = seeded_client.get(f"/dashboard/projects/{match.group(1)}?lang=sl")
+    assert re.search(r"\d{1,2}\. \d{1,2}\. 2026", detail.get_data(as_text=True))
+    analysis = seeded_client.get("/analysis/?lang=sl").get_data(as_text=True)
+    assert "480,00 €" in analysis
+    assert "480.00 €" not in analysis

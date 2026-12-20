@@ -23,37 +23,41 @@
   </form>
 </div>
 {% else %}
-<div class="grid grid-kpi">
+<div class="grid grid-3">
   <div class="kpi">
     <div class="label"><span>{{ t('dash.revenue') }}</span><span>€</span></div>
-    <div class="value">{{ '%.0f'|format(s.revenue) }}</div>
-    <div class="delta">{{ s.project_count }} {{ t('dash.projects')|lower }}</div>
+    <div class="value">{{ s.revenue|fmt_number(0) }}</div>
+    <div class="delta">{{ project_count_label(s.project_count) }}</div>
   </div>
   <div class="kpi">
     <div class="label"><span>{{ t('dash.costs') }}</span><span>€</span></div>
-    <div class="value">{{ '%.0f'|format(s.costs) }}</div>
+    <div class="value">{{ s.costs|fmt_number(0) }}</div>
     <div class="delta">{{ t('dash.active_projects') }}: {{ s.active }}</div>
   </div>
   <div class="kpi {{ 'good' if s.profit > 0 else 'bad' }}">
     <div class="label"><span>{{ t('dash.gross_profit') }}</span><span>€</span></div>
-    <div class="value">{{ '%.0f'|format(s.profit) }}</div>
-    <div class="delta">{{ t('dash.margin') }}: {{ '%.1f'|format(s.margin * 100) }}%</div>
+    <div class="value">{{ s.profit|fmt_number(0) }}</div>
+    <div class="delta">{{ t('dash.margin') }}: {{ (s.margin * 100)|fmt_number(1) }}%</div>
   </div>
-  <div class="kpi bad">
-    <div class="label"><span>{{ t('dash.leakage') }}</span><span>⚠</span></div>
-    <div class="value">{{ '%.0f'|format(s.recoverable) }}</div>
-    <div class="delta">{{ t('dash.recoverable') }} · {{ s.findings|length }} {{ t('an.findings')|lower }}</div>
-  </div>
+</div>
+<div class="grid grid-3 mt">
+  <div class="kpi bad"><div class="label">{{ t('dash.actual_loss') }}</div>
+    <div class="value">{{ s.actual_loss|fmt_number(0) }} €</div></div>
+  <div class="kpi warn"><div class="label">{{ t('dash.unbilled') }}</div>
+    <div class="value">{{ s.unbilled_potential|fmt_number(0) }} €</div></div>
+  <div class="kpi"><div class="label">{{ t('dash.risks') }}</div>
+    <div class="value">{{ s.risk_count }}</div></div>
 </div>
 
 <div class="grid grid-2 mt">
   <div class="card">
-    <div class="card-title">{{ t('dash.trend') }} <span class="faint">{{ t('dash.last12') }}</span></div>
+    <div class="card-title">{{ t('dash.trend') }} <span class="faint">{% if trend %}{{ trend[0].ym|fmt_month }} — {{ trend[-1].ym|fmt_month }}{% else %}{{ t('dash.trend_period') }}{% endif %}</span></div>
     {% if trend %}
-      {{ charts.line_chart(trend|map(attribute='amt')|list, trend|map(attribute='ym')|list) }}
+      {{ charts.line_chart(trend|map(attribute='profit')|list, trend|map(attribute='ym')|list) }}
     {% else %}
       <div class="empty">{{ t('dash.no_data') }}</div>
     {% endif %}
+    <p class="faint">{{ t('dash.trend_explain') }}</p>
   </div>
   <div class="card">
     <div class="card-title">{{ t('dash.margins') }}</div>
@@ -63,27 +67,19 @@
       {% for p in margin_rows %}
       <tr>
         <td><a href="{{ url_for('dashboard.project_detail', pid=p.id) }}">{{ p.name }}</a></td>
-        <td class="num">{{ '%.0f'|format(p.calc_invoiced) }} €</td>
+        <td class="num">{{ p.calc_invoiced|fmt_number(0) }} €</td>
         <td class="num">
-          {% set m = (p.calc_margin or 0) * 100 %}
-          <span class="badge {{ 'success' if m >= 15 else 'warning' if m >= 0 else 'critical' }}">{{ '%.1f'|format(m) }}%</span>
+          {% if p.status == 'active' %}<span class="badge info">{{ t('proj.status.active') }}</span>
+          {% else %}
+            {% set m = (p.calc_margin or 0) * 100 %}
+            <span class="badge {{ 'success' if m >= 15 else 'warning' if m >= 0 else 'critical' }}">{{ m|fmt_number(1) }}%</span>
+          {% endif %}
         </td>
       </tr>
       {% endfor %}
       {% if not margin_rows %}<tr><td colspan="3" class="faint">{{ t('dash.no_data') }}</td></tr>{% endif %}
       </tbody>
     </table>
-  </div>
-</div>
-
-<div class="card mt">
-  <div class="card-title">{{ t('dash.kpi.jobs') }}</div>
-  <div class="gauges">
-    {% for k in kpis %}
-    <div>
-      {{ charts.donut(k.value, k.label) }}
-    </div>
-    {% endfor %}
   </div>
 </div>
 
@@ -97,7 +93,7 @@
       <li>
         <span><span class="badge {{ f.severity }}">{{ t('an.severity.' + f.severity) }}</span>
           {{ t(f.title_key) }} <span class="faint">· {{ f.project_name }}</span></span>
-        <strong style="color:var(--red)">{{ '%.0f'|format(f.amount) }} €</strong>
+        <strong class="faint">{{ t('an.impact.' + f.impact) }}{% if f.amount > 0 and f.impact != 'risk' %}: {{ f.amount|fmt_number(0) }} €{% endif %}</strong>
       </li>
       {% else %}
       <li class="faint">{{ t('an.no_findings') }}</li>
@@ -111,14 +107,14 @@
     {% set exps = s.projects|sum(attribute='calc_expenses') %}
     <div class="stacked">
       {% set total = labor + mats + exps or 1 %}
-      <div style="width:{{ 100*labor/total }}%;background:#38bdf8" title="Labor"></div>
-      <div style="width:{{ 100*mats/total }}%;background:#22c55e" title="Materials"></div>
-      <div style="width:{{ 100*exps/total }}%;background:#f59e0b" title="Expenses"></div>
+      <div style="width:{{ 100*labor/total }}%;background:#38bdf8" title="{{ t('dash.labor_cost') }}"></div>
+      <div style="width:{{ 100*mats/total }}%;background:#22c55e" title="{{ t('dash.material_cost') }}"></div>
+      <div style="width:{{ 100*exps/total }}%;background:#f59e0b" title="{{ t('dash.other_costs') }}"></div>
     </div>
     <div class="stacked-legend">
-      <span class="legend-item"><i style="background:#38bdf8"></i>{{ t('proj.hours') }}: {{ '%.0f'|format(labor) }} €</span>
-      <span class="legend-item"><i style="background:#22c55e"></i>{{ t('proj.materials') }}: {{ '%.0f'|format(mats) }} €</span>
-      <span class="legend-item"><i style="background:#f59e0b"></i>{{ t('proj.expenses') }}: {{ '%.0f'|format(exps) }} €</span>
+      <span class="legend-item"><i style="background:#38bdf8"></i>{{ t('dash.labor_cost') }}: {{ labor|fmt_number(0) }} €</span>
+      <span class="legend-item"><i style="background:#22c55e"></i>{{ t('dash.material_cost') }}: {{ mats|fmt_number(0) }} €</span>
+      <span class="legend-item"><i style="background:#f59e0b"></i>{{ t('dash.other_costs') }}: {{ exps|fmt_number(0) }} €</span>
     </div>
     <div class="mt">
       <a class="btn sm" href="{{ url_for('reports.index') }}">◫ {{ t('nav.reports') }}</a>

@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS companies (
     name TEXT NOT NULL,
     industry TEXT DEFAULT '',
     currency TEXT NOT NULL DEFAULT 'EUR',
+    sample_data INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -22,7 +23,7 @@ CREATE TABLE IF NOT EXISTS subscriptions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     company_id INTEGER NOT NULL UNIQUE REFERENCES companies(id) ON DELETE CASCADE,
     tier TEXT NOT NULL DEFAULT 'starter',       -- starter | professional | business
-    status TEXT NOT NULL DEFAULT 'active',      -- active | past_due | cancelled
+    status TEXT NOT NULL DEFAULT 'active',      -- pending | active | past_due | cancelled
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -79,7 +80,17 @@ CREATE TABLE IF NOT EXISTS invoices (
     number TEXT NOT NULL,
     amount REAL NOT NULL,
     date TEXT NOT NULL,
+    due_date TEXT,
     status TEXT NOT NULL DEFAULT 'sent'         -- draft | sent | paid
+);
+
+CREATE TABLE IF NOT EXISTS password_reset_tokens (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash TEXT NOT NULL UNIQUE,
+    expires_at TEXT NOT NULL,
+    used_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
 CREATE TABLE IF NOT EXISTS documents (

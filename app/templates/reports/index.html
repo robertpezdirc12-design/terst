@@ -10,18 +10,37 @@
     <a class="btn primary" href="{{ url_for('analysis.export') }}">⬇ {{ t('rep.export_findings') }}</a>
   </div>
 </div>
-
-<div class="grid grid-kpi">
+<form class="toolbar card mt" method="get" action="{{ url_for('reports.index') }}">
+  <label class="field"><span>{{ t('rep.start_month') }}</span>
+    <select name="start">
+      <option value="">{{ t('rep.period_start_any') }}</option>
+      {% for month in available_months %}<option value="{{ month }}" {% if start_month == month %}selected{% endif %}>{{ month }}</option>{% endfor %}
+    </select>
+  </label>
+  <label class="field"><span>{{ t('rep.end_month') }}</span>
+    <select name="end">
+      <option value="">{{ t('rep.period_end_any') }}</option>
+      {% for month in available_months %}<option value="{{ month }}" {% if end_month == month %}selected{% endif %}>{{ month }}</option>{% endfor %}
+    </select>
+  </label>
+  <button class="btn" type="submit">{{ t('common.apply') }}</button>
+</form>
+<div class="grid grid-3">
   <div class="kpi"><div class="label">{{ t('dash.revenue') }}</div>
-    <div class="value" style="font-size:22px">{{ '%.0f'|format(s.revenue) }} €</div></div>
+    <div class="value" style="font-size:22px">{{ s.revenue|fmt_number(0) }} €</div></div>
   <div class="kpi"><div class="label">{{ t('dash.costs') }}</div>
-    <div class="value" style="font-size:22px">{{ '%.0f'|format(s.costs) }} €</div></div>
+    <div class="value" style="font-size:22px">{{ s.costs|fmt_number(0) }} €</div></div>
   <div class="kpi {{ 'good' if s.profit > 0 else 'bad' }}"><div class="label">{{ t('dash.gross_profit') }}</div>
-    <div class="value" style="font-size:22px">{{ '%.0f'|format(s.profit) }} €</div>
-    <div class="delta">{{ '%.1f'|format(s.margin * 100) }}%</div></div>
-  <div class="kpi bad"><div class="label">{{ t('rep.recoverable') }}</div>
-    <div class="value" style="font-size:22px">{{ '%.0f'|format(s.recoverable) }} €</div></div>
+    <div class="value" style="font-size:22px">{{ s.profit|fmt_number(0) }} €</div>
+    <div class="delta">{{ (s.margin * 100)|fmt_number(1) }}%</div></div>
+  <div class="kpi bad"><div class="label">{{ t('rep.actual_loss') }}</div>
+    <div class="value" style="font-size:22px">{{ s.actual_loss|fmt_number(0) }} €</div></div>
+  <div class="kpi warn"><div class="label">{{ t('rep.unbilled') }}</div>
+    <div class="value" style="font-size:22px">{{ s.unbilled_potential|fmt_number(0) }} €</div></div>
+  <div class="kpi"><div class="label">{{ t('rep.risks') }}</div>
+    <div class="value" style="font-size:22px">{{ s.risk_count }}</div></div>
 </div>
+<p class="faint">{{ t('rep.impact_all_time') }}</p>
 
 <div class="grid grid-2 mt">
   <div class="card">
@@ -35,11 +54,11 @@
       <tr>
         <td><span class="badge info">{{ t('proj.type.' + r.type) }}</span></td>
         <td class="num">{{ r.count }}</td>
-        <td class="num">{{ '%.0f'|format(r.revenue) }} €</td>
-        <td class="num">{{ '%.0f'|format(r.cost) }} €</td>
+        <td class="num">{{ r.revenue|fmt_number(0) }} €</td>
+        <td class="num">{{ r.cost|fmt_number(0) }} €</td>
         <td class="num">
           <span class="badge {{ 'success' if r.margin >= 0.15 else 'warning' if r.margin >= 0 else 'critical' }}">
-            {{ '%.1f'|format(r.margin * 100) }}%</span>
+            {{ (r.margin * 100)|fmt_number(1) }}%</span>
         </td>
       </tr>
       {% else %}
@@ -50,23 +69,31 @@
   </div>
   <div class="card">
     <div class="card-title">{{ t('rep.breakdown') }}</div>
-    {{ charts.stacked_costs(breakdown.labor, breakdown.materials, breakdown.expenses) }}
+    {{ charts.stacked_costs(breakdown.labor, breakdown.materials, breakdown.expenses,
+        labels=[t('dash.labor_cost'), t('dash.material_cost'), t('dash.other_costs')]) }}
     <div class="card-title mt">{{ t('rep.trend') }}</div>
+    <p class="faint">{{ t('rep.date_basis') }}</p>
     <table>
-      <thead><tr><th>Month</th><th class="num">{{ t('dash.revenue') }}</th>
+      <thead><tr><th>{{ t('rep.month') }}</th><th class="num">{{ t('dash.revenue') }}</th>
         <th class="num">{{ t('dash.costs') }}</th><th class="num">{{ t('proj.profit') }}</th></tr></thead>
       <tbody>
       {% for m in monthly|reverse %}
       <tr>
-        <td class="muted">{{ m.ym }}</td>
-        <td class="num">{{ '%.0f'|format(m.revenue) }} €</td>
-        <td class="num">{{ '%.0f'|format(m.cost) }} €</td>
+        <td class="muted">{{ m.ym|fmt_month }}</td>
+        <td class="num">{{ m.revenue|fmt_number(0) }} €</td>
+        <td class="num">{{ m.cost|fmt_number(0) }} €</td>
         <td class="num" style="color:{{ 'var(--green)' if m.profit >= 0 else 'var(--red)' }}">
-          {{ '%.0f'|format(m.profit) }} €</td>
+          {{ m.profit|fmt_number(0) }} €</td>
       </tr>
       {% else %}
       <tr><td colspan="4" class="faint">{{ t('dash.no_data') }}</td></tr>
       {% endfor %}
+      {% if monthly %}
+      <tr class="total-row"><th>{{ t('rep.total') }}</th>
+        <th class="num">{{ monthly_totals.revenue|fmt_number(0) }} €</th>
+        <th class="num">{{ monthly_totals.cost|fmt_number(0) }} €</th>
+        <th class="num">{{ monthly_totals.profit|fmt_number(0) }} €</th></tr>
+      {% endif %}
       </tbody>
     </table>
   </div>
