@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}{{ t('proj.title') }}{% endblock %}
+{% block pagetitle %}{{ t('proj.title') }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>{{ t('proj.title') }}</h1><p>{{ company['name'] }} · {{ projects|length }} {{ t('dash.projects')|lower }}</p></div>
+  <div class="page-actions">
+    <a class="btn primary" href="{{ url_for('dashboard.project_new') }}">＋ {{ t('proj.new') }}</a>
+  </div>
+</div>
+<div class="card">
+{% if projects %}
+<table>
+  <thead>
+    <tr>
+      <th>{{ t('proj.name') }}</th><th>{{ t('proj.client') }}</th><th>{{ t('proj.type') }}</th>
+      <th>{{ t('proj.status') }}</th>
+      <th class="num">{{ t('proj.quoted') }}</th>
+      <th class="num">{{ t('proj.cost') }}</th>
+      <th class="num">{{ t('proj.invoiced') }}</th>
+      <th class="num">{{ t('proj.margin') }}</th>
+    </tr>
+  </thead>
+  <tbody>
+  {% for p in projects %}
+  <tr>
+    <td><a href="{{ url_for('dashboard.project_detail', pid=p.id) }}"><strong>{{ p.name }}</strong></a></td>
+    <td class="muted">{{ p.client }}</td>
+    <td><span class="badge info">{{ t('proj.type.' + p.type) }}</span></td>
+    <td><span class="badge {{ p.status }}">{{ t('proj.status.' + p.status) }}</span></td>
+    <td class="num">{{ '%.0f'|format(p.quoted_amount) }} €</td>
+    <td class="num">{{ '%.0f'|format(p.calc_total_cost) }} €</td>
+    <td class="num">{{ '%.0f'|format(p.calc_invoiced) }} €</td>
+    <td class="num">
+      {% set m = (p.calc_margin or 0) * 100 %}
+      <span class="badge {{ 'success' if m >= 15 else 'warning' if m >= 0 else 'critical' }}">
+        {{ '%.1f'|format(m) }}%
+      </span>
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<div class="empty">{{ t('proj.empty') }}</div>
+{% endif %}
+</div>
+{% endblock %}

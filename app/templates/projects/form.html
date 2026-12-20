@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}{{ t('proj.edit' if project else 'proj.new') }}{% endblock %}
+{% block pagetitle %}{{ t('proj.edit' if project else 'proj.new') }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>{{ t('proj.edit' if project else 'proj.new') }}</h1></div>
+  <a class="btn" href="{{ url_for('dashboard.projects_list') }}">← {{ t('common.back') }}</a>
+</div>
+<div class="card" style="max-width:760px">
+  <form method="post">
+    <div class="form-row">
+      <label class="field"><span>{{ t('proj.name') }} *</span>
+        <input type="text" name="name" required value="{{ project['name'] if project else '' }}">
+      </label>
+      <label class="field"><span>{{ t('proj.client') }}</span>
+        <input type="text" name="client" value="{{ project['client'] if project else '' }}">
+      </label>
+    </div>
+    <div class="form-row">
+      <label class="field"><span>{{ t('proj.type') }}</span>
+        <select name="type">
+          {% for ty in ['construction','installation','maintenance','agency','service'] %}
+          <option value="{{ ty }}" {% if project and project['type'] == ty %}selected{% endif %}>
+            {{ t('proj.type.' + ty) }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="field"><span>{{ t('proj.status') }}</span>
+        <select name="status">
+          {% for st in ['active','completed','cancelled'] %}
+          <option value="{{ st }}" {% if project and project['status'] == st %}selected{% endif %}>
+            {{ t('proj.status.' + st) }}</option>
+          {% endfor %}
+        </select>
+      </label>
+    </div>
+    <div class="form-row">
+      <label class="field"><span>{{ t('proj.quoted') }} (€)</span>
+        <input type="number" step="0.01" min="0" name="quoted_amount"
+               value="{{ project['quoted_amount'] if project else 0 }}">
+      </label>
+      <label class="field"><span>{{ t('proj.est_hours') }}</span>
+        <input type="number" step="0.5" min="0" name="estimated_hours"
+               value="{{ project['estimated_hours'] if project else 0 }}">
+      </label>
+      <label class="field"><span>{{ t('proj.est_materials') }} (€)</span>
+        <input type="number" step="0.01" min="0" name="estimated_material_cost"
+               value="{{ project['estimated_material_cost'] if project else 0 }}">
+      </label>
+    </div>
+    <div class="form-row">
+      <label class="field"><span>{{ t('proj.start') }}</span>
+        <input type="date" name="start_date" value="{{ project['start_date'] if project and project['start_date'] else '' }}">
+      </label>
+      <label class="field"><span>{{ t('proj.end') }}</span>
+        <input type="date" name="end_date" value="{{ project['end_date'] if project and project['end_date'] else '' }}">
+      </label>
+    </div>
+    <button class="btn primary" type="submit">{{ t('proj.save') }}</button>
+  </form>
+  {% if project %}
+  <form method="post" action="{{ url_for('dashboard.project_delete', pid=project.id) }}"
+        style="display:inline;margin-left:10px"
+        onsubmit="return confirm('{{ t('proj.confirm_delete') }}')">
+    <button class="btn danger" type="submit">{{ t('proj.delete') }}</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

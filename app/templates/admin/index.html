@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}{{ t('adm.title') }}{% endblock %}
+{% block pagetitle %}{{ t('adm.title') }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>★ {{ t('adm.title') }}</h1>
+  <p>{{ users|length }} {{ t('adm.users')|lower }} · {{ companies|length }} {{ t('adm.companies')|lower }}</p></div>
+</div>
+
+<div class="grid grid-kpi">
+  <div class="kpi"><div class="label">{{ t('adm.users') }}</div>
+    <div class="value">{{ users|length }}</div></div>
+  <div class="kpi"><div class="label">{{ t('adm.companies') }}</div>
+    <div class="value">{{ companies|length }}</div></div>
+  <div class="kpi"><div class="label">{{ t('adm.projects') }}</div>
+    <div class="value">{{ n_projects }}</div></div>
+  <div class="kpi bad"><div class="label">{{ t('adm.platform_leakage') }}</div>
+    <div class="value">{{ '%.0f'|format(leakage) }} €</div></div>
+</div>
+
+<div class="grid grid-2 mt">
+  <div class="card">
+    <div class="card-title">{{ t('adm.users') }}</div>
+    <table>
+      <thead><tr><th>{{ t('auth.name') }}</th><th>{{ t('auth.email') }}</th>
+        <th>{{ t('adm.role') }}</th><th>{{ t('adm.joined') }}</th><th></th></tr></thead>
+      <tbody>
+      {% for u in users %}
+      <tr>
+        <td><strong>{{ u.name }}</strong></td>
+        <td class="muted">{{ u.email }}</td>
+        <td><span class="badge {{ 'success' if u.role == 'admin' else 'info' }}">{{ u.role }}</span></td>
+        <td class="faint">{{ u.created_at }}</td>
+        <td class="right">
+          <form method="post" action="{{ url_for('admin.toggle_role', uid=u.id) }}" style="display:inline">
+            <button class="btn sm" type="submit">
+              {{ t('adm.remove_admin') if u.role == 'admin' else t('adm.make_admin') }}
+            </button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div>
+    <div class="card">
+      <div class="card-title">{{ t('adm.revenue') }}</div>
+      <ul class="tl">
+        {% for row in tiers %}
+        <li><span class="badge tier">{{ row.tier }}</span><strong>{{ row.n }}</strong></li>
+        {% else %}
+        <li class="faint">{{ t('common.none') }}</li>
+        {% endfor %}
+      </ul>
+    </div>
+    <div class="card">
+      <div class="card-title">{{ t('adm.companies') }}</div>
+      <table>
+        <thead><tr><th>{{ t('set.company_name') }}</th><th>Owner</th>
+          <th>{{ t('nav.billing') }}</th></tr></thead>
+        <tbody>
+        {% for c in companies %}
+        <tr>
+          <td><strong>{{ c.name }}</strong></td>
+          <td class="muted">{{ c.owner_name }}</td>
+          <td><span class="badge tier">{{ c.tier or '—' }}</span></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="3" class="faint">{{ t('common.none') }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="card">
+      <div class="card-title">{{ t('adm.docs') }}</div>
+      <div class="value" style="font-size:26px;font-weight:800">{{ n_docs }}</div>
+    </div>
+  </div>
+</div>
+{% endblock %}

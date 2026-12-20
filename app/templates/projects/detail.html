@@ -1,0 +1,249 @@
+{% extends "base.html" %}
+{% block title %}{{ project['name'] }}{% endblock %}
+{% block pagetitle %}{{ project['name'] }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ project['name'] }}</h1>
+    <p>
+      <span class="badge {{ project['status'] }}">{{ t('proj.status.' + project['status']) }}</span>
+      <span class="badge info">{{ t('proj.type.' + project['type']) }}</span>
+      {% if project['client'] %}<span class="muted">· {{ project['client'] }}</span>{% endif %}
+    </p>
+  </div>
+  <div class="page-actions">
+    <a class="btn" href="{{ url_for('dashboard.project_edit', pid=project.id) }}">✎ {{ t('proj.edit') }}</a>
+    <a class="btn" href="{{ url_for('dashboard.projects_list') }}">← {{ t('common.back') }}</a>
+  </div>
+</div>
+
+<div class="grid grid-4">
+  <div class="kpi">
+    <div class="label">{{ t('proj.quoted') }}</div>
+    <div class="value" style="font-size:22px">{{ '%.0f'|format(project['quoted_amount']) }} €</div>
+  </div>
+  <div class="kpi">
+    <div class="label">{{ t('proj.cost') }}</div>
+    <div class="value" style="font-size:22px">{{ '%.0f'|format(calc.total_cost) }} €</div>
+    <div class="delta">{{ t('proj.hours') }} {{ '%.1f'|format(calc.hours) }} h</div>
+  </div>
+  <div class="kpi">
+    <div class="label">{{ t('proj.invoiced') }}</div>
+    <div class="value" style="font-size:22px">{{ '%.0f'|format(calc.invoiced) }} €</div>
+    <div class="delta">{{ t('proj.expenses') }} {{ '%.0f'|format(calc.expenses) }} €</div>
+  </div>
+  <div class="kpi {{ 'good' if calc.profit > 0 else 'bad' }}">
+    <div class="label">{{ t('proj.margin') }}</div>
+    <div class="value" style="font-size:22px">
+      {% if calc.margin is not none %}{{ '%.1f'|format(calc.margin * 100) }}%{% else %}—{% endif %}
+    </div>
+    <div class="delta">{{ t('proj.profit') }} {{ '%.0f'|format(calc.profit) }} €</div>
+  </div>
+</div>
+
+{% if findings %}
+<div class="card mt">
+  <div class="card-title">⚠ {{ t('an.findings') }} ({{ findings|length }})</div>
+  {% for f in findings %}
+  <div class="finding" style="margin-bottom:10px">
+    <div class="finding-head" onclick="this.parentElement.classList.toggle('open')">
+      <div class="finding-main">
+        <h3><span class="badge {{ f.severity }}">{{ t('an.severity.' + f.severity) }}</span> {{ t(f.title_key) }}</h3>
+        <p>{{ t(f.desc_key) }}</p>
+      </div>
+      <div class="finding-amount"><div class="amt">{{ '%.0f'|format(f.amount) }} €</div>
+        <div class="lbl">{{ t('an.amount') }}</div></div>
+    </div>
+    <div class="finding-body">
+      <div class="calc-box">∑ {{ t(f.calc_key, **f.calc_params) }}</div>
+      <div class="rec-box"><strong>{{ t('an.recommendation') }}</strong>{{ t(f.rec_key) }}</div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+{# ---- work log ---- #}
+<div class="card mt">
+  <div class="card-title">{{ t('proj.worklog') }}
+    <span class="faint">{{ '%.1f'|format(calc.hours) }} h · {{ '%.0f'|format(calc.labor) }} €</span>
+  </div>
+  <table>
+    <thead><tr><th>{{ t('proj.date') }}</th><th>{{ t('proj.description') }}</th><th>{{ t('proj.worker') }}</th>
+      <th class="num">{{ t('proj.hours') }}</th><th class="num">{{ t('proj.rate') }}</th>
+      <th>{{ t('proj.billable') }}</th><th>{{ t('proj.invoiced_flag') }}</th><th></th></tr></thead>
+    <tbody>
+    {% for w in work %}
+    <tr>
+      <td class="muted">{{ w.date }}</td>
+      <td>{{ w.description }}</td>
+      <td class="muted">{{ w.worker }}</td>
+      <td class="num">{{ w.hours }}</td>
+      <td class="num">{{ w.hourly_rate }} €</td>
+      <td>{{ t('common.yes') if w.billable else t('common.no') }}</td>
+      <td><span class="badge {{ 'success' if w.invoiced else 'critical' }}">
+        {{ t('proj.invoiced_flag') if w.invoiced else '✗' }}</span></td>
+      <td class="right">
+        <form method="post" action="{{ url_for('dashboard.entry_delete', table='work_entries', eid=w.id) }}"
+              style="display:inline" onsubmit="return confirm('{{ t('proj.confirm_delete') }}')">
+          <button class="btn sm danger" type="submit">✕</button>
+        </form>
+      </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="8" class="faint">{{ t('dash.no_data') }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <form method="post" action="{{ url_for('dashboard.project_add_entry', pid=project.id) }}" class="mt">
+    <input type="hidden" name="kind" value="work">
+    <div class="form-row">
+      <label class="field"><span>{{ t('proj.description') }}</span>
+        <input type="text" name="description" required placeholder="…"></label>
+      <label class="field"><span>{{ t('proj.date') }}</span>
+        <input type="date" name="date" value="2026-06-15" required></label>
+      <label class="field"><span>{{ t('proj.hours') }}</span>
+        <input type="number" step="0.5" name="hours" required></label>
+      <label class="field"><span>{{ t('proj.worker') }}</span>
+        <input type="text" name="worker"></label>
+      <label class="field"><span>{{ t('proj.rate') }}</span>
+        <input type="number" step="0.01" name="rate" required></label>
+    </div>
+    <label class="check"><input type="checkbox" name="billable" checked> {{ t('proj.billable') }}</label>
+    <label class="check"><input type="checkbox" name="invoiced"> {{ t('proj.invoiced_flag') }}</label>
+    <button class="btn sm primary" type="submit">＋ {{ t('proj.add_work') }}</button>
+  </form>
+</div>
+
+{# ---- materials ---- #}
+<div class="card mt">
+  <div class="card-title">{{ t('proj.materials') }}
+    <span class="faint">{{ '%.0f'|format(calc.materials) }} € · {{ t('proj.est_materials') }} {{ '%.0f'|format(project['estimated_material_cost']) }} €</span>
+  </div>
+  <table>
+    <thead><tr><th>{{ t('proj.date') }}</th><th>{{ t('proj.name') }}</th>
+      <th class="num">{{ t('proj.qty') }}</th><th class="num">{{ t('proj.unit_cost') }}</th>
+      <th class="num">Σ</th><th>{{ t('proj.invoiced_flag') }}</th><th></th></tr></thead>
+    <tbody>
+    {% for m in materials %}
+    <tr>
+      <td class="muted">{{ m.date }}</td><td>{{ m.name }}</td>
+      <td class="num">{{ m.quantity }}</td><td class="num">{{ m.unit_cost }} €</td>
+      <td class="num"><strong>{{ '%.2f'|format(m.quantity * m.unit_cost) }} €</strong></td>
+      <td><span class="badge {{ 'success' if m.invoiced else 'critical' }}">
+        {{ t('proj.invoiced_flag') if m.invoiced else '✗' }}</span></td>
+      <td class="right">
+        <form method="post" action="{{ url_for('dashboard.entry_delete', table='materials', eid=m.id) }}"
+              style="display:inline" onsubmit="return confirm('{{ t('proj.confirm_delete') }}')">
+          <button class="btn sm danger" type="submit">✕</button>
+        </form>
+      </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="7" class="faint">{{ t('dash.no_data') }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <form method="post" action="{{ url_for('dashboard.project_add_entry', pid=project.id) }}" class="mt">
+    <input type="hidden" name="kind" value="material">
+    <div class="form-row">
+      <label class="field"><span>{{ t('proj.name') }}</span>
+        <input type="text" name="material_name" required></label>
+      <label class="field"><span>{{ t('proj.date') }}</span>
+        <input type="date" name="date" value="2026-06-15" required></label>
+      <label class="field"><span>{{ t('proj.qty') }}</span>
+        <input type="number" step="0.1" name="quantity" value="1" required></label>
+      <label class="field"><span>{{ t('proj.unit_cost') }} (€)</span>
+        <input type="number" step="0.01" name="unit_cost" required></label>
+    </div>
+    <label class="check"><input type="checkbox" name="billable" checked> {{ t('proj.billable') }}</label>
+    <label class="check"><input type="checkbox" name="invoiced"> {{ t('proj.invoiced_flag') }}</label>
+    <button class="btn sm primary" type="submit">＋ {{ t('proj.add_material') }}</button>
+  </form>
+</div>
+
+<div class="grid grid-2 mt">
+  {# ---- expenses ---- #}
+  <div class="card">
+    <div class="card-title">{{ t('proj.expenses') }} <span class="faint">{{ '%.0f'|format(calc.expenses) }} €</span></div>
+    <table>
+      <thead><tr><th>{{ t('proj.date') }}</th><th>{{ t('proj.category') }}</th>
+        <th>{{ t('proj.description') }}</th><th class="num">{{ t('proj.amount') }}</th><th></th></tr></thead>
+      <tbody>
+      {% for e in expenses %}
+      <tr>
+        <td class="muted">{{ e.date }}</td>
+        <td><span class="badge warning">{{ t('proj.cat.' + e.category) }}</span></td>
+        <td>{{ e.description }}</td>
+        <td class="num">{{ '%.2f'|format(e.amount) }} €</td>
+        <td class="right">
+          <form method="post" action="{{ url_for('dashboard.entry_delete', table='expenses', eid=e.id) }}"
+                style="display:inline" onsubmit="return confirm('{{ t('proj.confirm_delete') }}')">
+            <button class="btn sm danger" type="submit">✕</button>
+          </form>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="5" class="faint">{{ t('dash.no_data') }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <form method="post" action="{{ url_for('dashboard.project_add_entry', pid=project.id) }}" class="mt">
+      <input type="hidden" name="kind" value="expense">
+      <div class="form-row">
+        <label class="field"><span>{{ t('proj.category') }}</span>
+          <select name="category">
+            {% for c in ['transport','equipment','subcontract','permits','other'] %}
+            <option value="{{ c }}">{{ t('proj.cat.' + c) }}</option>
+            {% endfor %}
+          </select></label>
+        <label class="field"><span>{{ t('proj.description') }}</span>
+          <input type="text" name="description"></label>
+        <label class="field"><span>{{ t('proj.amount') }} (€)</span>
+          <input type="number" step="0.01" name="amount" required></label>
+        <label class="field"><span>{{ t('proj.date') }}</span>
+          <input type="date" name="date" value="2026-06-15" required></label>
+      </div>
+      <button class="btn sm primary" type="submit">＋ {{ t('proj.add_expense') }}</button>
+    </form>
+  </div>
+
+  {# ---- invoices ---- #}
+  <div class="card">
+    <div class="card-title">{{ t('proj.invoices') }} <span class="faint">{{ '%.0f'|format(calc.invoiced) }} €</span></div>
+    <table>
+      <thead><tr><th>{{ t('proj.number') }}</th><th>{{ t('proj.date') }}</th>
+        <th class="num">{{ t('proj.amount') }}</th><th>{{ t('proj.status') }}</th><th></th></tr></thead>
+      <tbody>
+      {% for i in invoices %}
+      <tr>
+        <td>{{ i.number }}</td><td class="muted">{{ i.date }}</td>
+        <td class="num">{{ '%.2f'|format(i.amount) }} €</td>
+        <td><span class="badge {{ i.status }}">{{ t('proj.status.' + i.status) if i.status in ['active','completed','cancelled'] else i.status }}</span></td>
+        <td class="right">
+          <form method="post" action="{{ url_for('dashboard.entry_delete', table='invoices', eid=i.id) }}"
+                style="display:inline" onsubmit="return confirm('{{ t('proj.confirm_delete') }}')">
+            <button class="btn sm danger" type="submit">✕</button>
+          </form>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="5" class="faint">{{ t('dash.no_data') }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <form method="post" action="{{ url_for('dashboard.project_add_entry', pid=project.id) }}" class="mt">
+      <input type="hidden" name="kind" value="invoice">
+      <div class="form-row">
+        <label class="field"><span>{{ t('proj.number') }}</span>
+          <input type="text" name="number" required placeholder="INV-2026-011"></label>
+        <label class="field"><span>{{ t('proj.amount') }} (€)</span>
+          <input type="number" step="0.01" name="amount" required></label>
+        <label class="field"><span>{{ t('proj.date') }}</span>
+          <input type="date" name="date" value="2026-06-15" required></label>
+      </div>
+      <button class="btn sm primary" type="submit">＋ {{ t('proj.add_invoice') }}</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

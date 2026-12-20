@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}{{ t('set.title') }}{% endblock %}
+{% block pagetitle %}{{ t('set.title') }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>⚙ {{ t('set.title') }}</h1></div></div>
+
+<div class="grid grid-2">
+  <div class="card">
+    <div class="card-title">{{ t('set.company') }}</div>
+    <form method="post">
+      <input type="hidden" name="form" value="company">
+      <label class="field"><span>{{ t('set.company_name') }}</span>
+        <input type="text" name="company_name" value="{{ company['name'] }}" required></label>
+      <label class="field"><span>{{ t('set.industry') }}</span>
+        <input type="text" name="industry" value="{{ company['industry'] }}"
+               placeholder="construction / installation / …"></label>
+      <label class="field"><span>{{ t('set.currency') }}</span>
+        <input type="text" value="{{ company['currency'] }}" disabled></label>
+      <button class="btn primary" type="submit">{{ t('set.save') }}</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <div class="card-title">{{ t('set.profile') }}</div>
+    <form method="post">
+      <input type="hidden" name="form" value="profile">
+      <label class="field"><span>{{ t('auth.name') }}</span>
+        <input type="text" name="name" value="{{ current_user['name'] }}" required></label>
+      <label class="field"><span>{{ t('set.language') }}</span>
+        <select name="lang">
+          {% for code, name in LANGS.items() %}
+          <option value="{{ code }}" {% if lang == code %}selected{% endif %}>{{ name }}</option>
+          {% endfor %}
+        </select></label>
+      <label class="field"><span>{{ t('auth.email') }}</span>
+        <input type="email" value="{{ current_user['email'] }}" disabled></label>
+      <button class="btn primary" type="submit">{{ t('set.save') }}</button>
+    </form>
+  </div>
+</div>
+
+<div class="card mt">
+  <div class="card-title">{{ t('set.sample') }}</div>
+  <p class="muted">{{ t('landing.sample.sub') }}</p>
+  <form method="post" style="display:inline">
+    <input type="hidden" name="form" value="sample">
+    <button class="btn" type="submit">{{ t('set.load_sample') }}</button>
+  </form>
+  <form method="post" style="display:inline;margin-left:10px"
+        onsubmit="return confirm('{{ t('set.confirm_delete') }}?')">
+    <input type="hidden" name="form" value="sample">
+    <input type="hidden" name="reset" value="1">
+    <button class="btn danger" type="submit">{{ t('set.reset') }}</button>
+  </form>
+</div>
+{% endblock %}

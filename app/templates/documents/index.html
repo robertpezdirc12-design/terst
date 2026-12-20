@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}{{ t('doc.title') }}{% endblock %}
+{% block pagetitle %}{{ t('doc.title') }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>☐ {{ t('doc.title') }}</h1><p>{{ t('doc.sub') }}</p></div>
+  <div class="page-actions">
+    <a class="btn" href="{{ url_for('analysis.index') }}">⌖ {{ t('nav.analysis') }}</a>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-title">{{ t('an.upload_title') }}</div>
+  <p class="muted">{{ t('an.upload_sub') }}</p>
+  <form method="post" enctype="multipart/form-data" class="upload-zone">
+    <div style="font-size:30px">📎</div>
+    <strong>{{ t('doc.upload') }}</strong>
+    <input type="file" name="file" accept=".csv,.txt,.json" required>
+    <div class="mt">
+      <button class="btn primary" type="submit">{{ t('an.upload') }}</button>
+    </div>
+    <div class="faint mt">
+      {% if ai.configured %}<span class="badge success">AI ✓</span>{% else %}<span class="badge warning">AI ✗</span>{% endif %}
+      {{ ai.label }} · {{ t('common.engine') }}
+    </div>
+  </form>
+</div>
+
+<div class="mt">
+{% if docs %}
+<div class="doc-grid">
+  {% for d, s in docs %}
+  <div class="doc-card">
+    <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start">
+      <div>
+        <h3>{{ d.filename }}</h3>
+        <div class="doc-meta">
+          <span class="badge info">{{ t('doc.kind.' + d.kind) }}</span>
+          {{ (d.size / 1024)|round(1) }} KB · {{ d.uploaded_at }}
+        </div>
+      </div>
+      <form method="post" action="{{ url_for('documents.delete', did=d.id) }}"
+            onsubmit="return confirm('{{ t('proj.confirm_delete') }}')">
+        <button class="btn sm danger" type="submit">{{ t('doc.delete') }}</button>
+      </form>
+    </div>
+    <div class="doc-parse">
+      {% if s["parsed"] %}
+        <strong>✓ {{ s["rows"] }} {{ t('doc.parsed_rows') }}</strong>
+        {% if s["totals"] %}
+        <table style="margin-top:6px">
+          {% for k, v in s["totals"].items() %}
+          <tr><td class="muted">{{ k }}</td><td class="num">{{ v }}</td></tr>
+          {% endfor %}
+        </table>
+        {% endif %}
+        {% if s["items"] %}
+        <details style="margin-top:8px">
+          <summary class="faint">{{ t('doc.summary') }}</summary>
+          <pre style="white-space:pre-wrap;font-size:11px;max-height:220px;overflow:auto">{% if s["ext"] == '.json' %}{{ s["items"] | tojson(indent=1) }}{% else %}{{ s["items"][:10] }}{% endif %}</pre>
+        </details>
+        {% endif %}
+      {% else %}
+        <span class="faint">{{ t('doc.no_parse') }}</span>
+      {% endif %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="card empty">{{ t('doc.empty') }}</div>
+{% endif %}
+</div>
+{% endblock %}
