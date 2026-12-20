@@ -25,19 +25,16 @@
         <button class="btn primary block" type="submit">{{ t('bill.choose') }}</button>
       </form>
     {% else %}
-      <form method="post" action="{{ url_for('billing.switch', tier=key) }}">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <button class="btn block" type="submit">{{ t('bill.choose') }} *</button>
-      </form>
+      <button class="btn block" type="button" disabled aria-disabled="true">
+        {{ t('bill.checkout_disabled') }}
+      </button>
     {% endif %}
   </div>
   {% endfor %}
 </div>
 
 {% if not stripe_ok %}
-<div class="note">⚠ {{ t('bill.stripe_note') }}
-  <br><small>* Plan assignment is recorded directly — no payment is processed or simulated.</small>
-</div>
+<div class="note">⚠ {{ t('bill.stripe_note') }}</div>
 {% else %}
 <div class="note" style="background:rgba(34,197,94,.08);border-color:rgba(34,197,94,.3);color:#86efac">
   Stripe: ✓ {{ t('bill.billing_portal') }}

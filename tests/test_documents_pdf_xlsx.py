@@ -89,6 +89,13 @@ def test_parse_xlsx_column_totals(tmp_path):
     assert s["totals"]["qty"] == pytest.approx(15.0)
 
 
+def test_spreadsheet_numeric_cells_support_en_eu_and_zero():
+    from app.views import _numeric_cell
+    assert _numeric_cell("1.234,56 €") == 1234.56
+    assert _numeric_cell("1,234.56") == 1234.56
+    assert _numeric_cell(0) == 0.0
+
+
 def test_parse_amount_notation():
     from app.views import _parse_amount
     assert _parse_amount("1,250.00") == 1250.0
@@ -130,6 +137,27 @@ def test_upload_xlsx_via_route(seeded_client):
     assert r.status_code == 200
     assert "materials.xlsx" in html
     assert "400" in html  # 320 + 80 column total
+
+
+def test_uploaded_bytes_persist_and_download(seeded_client):
+    from app.db import get_db
+    original = b"item;amount\nTile;\"1.234,56\"\n"
+    response = seeded_client.post("/documents/", data={
+        "file": (io.BytesIO(original), "persistent.csv"),
+    }, content_type="multipart/form-data", follow_redirects=True)
+    assert response.status_code == 200
+    with seeded_client.application.app_context():
+        doc = get_db().execute(
+            "SELECT id, content, stored_path, summary FROM documents "
+            "WHERE filename='persistent.csv' ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        assert bytes(doc["content"]) == original
+        assert doc["stored_path"].startswith("db://")
+        assert '1234.56' in doc["summary"]
+    downloaded = seeded_client.get(f"/documents/{doc['id']}/download")
+    assert downloaded.status_code == 200
+    assert downloaded.data == original
+    assert downloaded.headers["X-Content-Type-Options"] == "nosniff"
 
 
 def test_pdf_counts_as_invoice_kind(seeded_client):

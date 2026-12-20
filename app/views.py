@@ -2,8 +2,12 @@
 import csv
 import io
 import json
+import math
 import os
 import re
+import tempfile
+from datetime import date
+import uuid
 
 from flask import (Blueprint, current_app, flash, g, redirect, render_template,
                    request, send_file, url_for)
@@ -33,6 +37,51 @@ def t(key, **kwargs):
     return g.t(key, **kwargs)
 
 
+def _number(form, key, *, default=0, maximum=1_000_000_000, allow_zero=True):
+    """Parse bounded, finite non-negative numeric input for financial data."""
+    raw = form.get(key)
+    try:
+        value = float(raw) if raw not in (None, "") else float(default)
+    except (TypeError, ValueError):
+        raise ValueError(f"Invalid number: {key}") from None
+    if not math.isfinite(value) or value < 0 or value > maximum:
+        raise ValueError(f"Out-of-range number: {key}")
+    if not allow_zero and value == 0:
+        raise ValueError(f"Value must be greater than zero: {key}")
+    return value
+
+
+def _iso_date(raw, field):
+    raw = (raw or "").strip()
+    if not raw:
+        return None
+    try:
+        return date.fromisoformat(raw).isoformat()
+    except ValueError:
+        raise ValueError(f"Invalid date: {field}") from None
+
+
+def _project_form_values(form, existing=None):
+    name = (form.get("name") or "").strip() or (existing["name"] if existing else "")
+    client = (form.get("client") or "").strip()
+    project_type = form.get("type", "service")
+    status = form.get("status", "active")
+    if not name or len(name) > 180 or len(client) > 180:
+        raise ValueError("Project and client names must be valid and under 180 characters.")
+    if project_type not in {"construction", "installation", "maintenance", "agency", "service"}:
+        raise ValueError("Invalid project type.")
+    if status not in {"active", "completed", "cancelled"}:
+        raise ValueError("Invalid project status.")
+    start = _iso_date(form.get("start_date"), "start date")
+    end = _iso_date(form.get("end_date"), "end date")
+    if start and end and end < start:
+        raise ValueError("End date cannot be before start date.")
+    return (name, client, project_type, status,
+            _number(form, "quoted_amount"),
+            _number(form, "estimated_hours", maximum=1_000_000),
+            _number(form, "estimated_material_cost"), start, end)
+
+
 # ---------------------------------------------------------------- landing
 
 @main_bp.route("/healthz")
@@ -48,11 +97,12 @@ def healthz():
         db_err = f"{type(e).__name__}: {e}"
     ok = not init_err and not db_err
     parts.append(f"status={'ok' if ok else 'error'}")
-    if init_err:
-        parts.append(f"init_error={init_err}")
-    if db_err:
-        parts.append(f"db_error={db_err}")
-    if ok:
+    if not ok:
+        current_app.logger.error("Database health check failed: init=%s probe=%s",
+                                 init_err, db_err)
+        # Avoid exposing connection hosts, usernames, or driver details publicly.
+        parts.append("error=database_unavailable")
+    else:
         parts.append("db=postgres" if _database_url_used() else "db=sqlite")
     return "\n".join(parts) + "\n", (200 if ok else 503)
 
@@ -173,27 +223,19 @@ def project_new():
             flash(t("bill.limit.projects", limit=lim), "error")
             return redirect(url_for("billing.index"))
         try:
+            values = _project_form_values(request.form)
             pid = db.execute(
                 """INSERT INTO projects
                    (company_id, name, client, type, status, quoted_amount,
                     estimated_hours, estimated_material_cost, start_date, end_date)
                    VALUES (?,?,?,?,?,?,?,?,?,?) RETURNING id""",
-                (company["id"],
-                 request.form.get("name", "").strip() or "Untitled",
-                 request.form.get("client", "").strip(),
-                 request.form.get("type", "service"),
-                 request.form.get("status", "active"),
-                 float(request.form.get("quoted_amount") or 0),
-                 float(request.form.get("estimated_hours") or 0),
-                 float(request.form.get("estimated_material_cost") or 0),
-                 request.form.get("start_date") or None,
-                 request.form.get("end_date") or None),
+                (company["id"], *values),
             ).fetchone()["id"]
             db.commit()
             flash(t("proj.created"), "success")
             return redirect(url_for("dashboard.project_detail", pid=pid))
-        except ValueError:
-            flash("Invalid number format.", "error")
+        except ValueError as exc:
+            flash(str(exc), "error")
     return render_template("projects/form.html", project=None, company=company)
 
 
@@ -225,7 +267,7 @@ def project_detail(pid):
     return render_template(
         "projects/detail.html", project=project, calc=calc, work=work,
         materials=materials, expenses=expenses, invoices=invoices,
-        findings=findings, company=company,
+        findings=findings, company=company, today=date.today().isoformat(),
     )
 
 
@@ -242,25 +284,18 @@ def project_edit(pid):
         return render_template("error.html", code=404, message="Project not found."), 404
     if request.method == "POST":
         try:
+            values = _project_form_values(request.form, project)
             db.execute(
                 """UPDATE projects SET name=?, client=?, type=?, status=?,
                    quoted_amount=?, estimated_hours=?, estimated_material_cost=?,
                    start_date=?, end_date=? WHERE id=?""",
-                (request.form.get("name", "").strip() or project["name"],
-                 request.form.get("client", "").strip(),
-                 request.form.get("type", "service"),
-                 request.form.get("status", "active"),
-                 float(request.form.get("quoted_amount") or 0),
-                 float(request.form.get("estimated_hours") or 0),
-                 float(request.form.get("estimated_material_cost") or 0),
-                 request.form.get("start_date") or None,
-                 request.form.get("end_date") or None, pid),
+                (*values, pid),
             )
             db.commit()
             flash(t("proj.updated"), "success")
             return redirect(url_for("dashboard.project_detail", pid=pid))
-        except ValueError:
-            flash("Invalid number format.", "error")
+        except ValueError as exc:
+            flash(str(exc), "error")
     return render_template("projects/form.html", project=project, company=company)
 
 
@@ -309,7 +344,9 @@ def _entry(kind, table, pid, fields):
             )
         db.commit()
         return True
-    except (KeyError, ValueError, db.Error):
+    except Exception:  # database errors must not leave a partial write
+        db.rollback()
+        current_app.logger.exception("Could not insert project entry")
         return False
 
 
@@ -317,29 +354,63 @@ def _entry(kind, table, pid, fields):
 @login_required
 def project_add_entry(pid):
     kind = request.form.get("kind")
-    today = request.form.get("date") or "2026-01-01"
     msg_key = {"work": "proj.work_added", "material": "proj.material_added",
                "expense": "proj.expense_added", "invoice": "proj.invoice_added"}.get(kind)
-    fields = {
-        "description": request.form.get("description", "").strip(),
-        "date": today,
-        "hours": float(request.form.get("hours") or 0),
-        "worker": request.form.get("worker", "").strip(),
-        "rate": float(request.form.get("rate") or 0),
-        "billable": request.form.get("billable"),
-        "invoiced": request.form.get("invoiced"),
-        "name": request.form.get("material_name", "").strip(),
-        "quantity": float(request.form.get("quantity") or 1),
-        "unit_cost": float(request.form.get("unit_cost") or 0),
-        "category": request.form.get("category", "other"),
-        "amount": float(request.form.get("amount") or 0),
-        "number": request.form.get("number", "").strip(),
-        "status": request.form.get("invoice_status", "sent"),
-    }
-    if _entry(kind, None, pid, fields) and msg_key:
+    try:
+        if not msg_key:
+            raise ValueError("Unknown entry type.")
+        entry_date = _iso_date(request.form.get("date"), "entry date")
+        if not entry_date:
+            raise ValueError("Date is required.")
+        fields = {"date": entry_date}
+        if kind == "work":
+            fields.update(
+                description=(request.form.get("description") or "").strip(),
+                worker=(request.form.get("worker") or "").strip(),
+                hours=_number(request.form, "hours", maximum=1_000_000, allow_zero=False),
+                rate=_number(request.form, "rate"),
+                billable=request.form.get("billable"),
+                invoiced=request.form.get("invoiced"),
+            )
+            if not fields["description"] or len(fields["description"]) > 240 \
+                    or len(fields["worker"]) > 120:
+                raise ValueError("Description is required and text must be under 240 characters.")
+        elif kind == "material":
+            fields.update(
+                name=(request.form.get("material_name") or "").strip(),
+                quantity=_number(request.form, "quantity", default=1,
+                                 maximum=1_000_000_000, allow_zero=False),
+                unit_cost=_number(request.form, "unit_cost"),
+                billable=request.form.get("billable"),
+                invoiced=request.form.get("invoiced"),
+            )
+            if not fields["name"] or len(fields["name"]) > 180:
+                raise ValueError("Material name is required and must be under 180 characters.")
+        elif kind == "expense":
+            fields.update(
+                category=request.form.get("category", "other"),
+                description=(request.form.get("description") or "").strip(),
+                amount=_number(request.form, "amount", allow_zero=False),
+            )
+            if fields["category"] not in {"transport", "equipment", "subcontract", "permits", "other"}:
+                raise ValueError("Invalid expense category.")
+            if len(fields["description"]) > 240:
+                raise ValueError("Description must be under 240 characters.")
+        else:  # invoice
+            fields.update(
+                number=(request.form.get("number") or "").strip(),
+                amount=_number(request.form, "amount", allow_zero=False),
+                status=request.form.get("invoice_status", "sent"),
+            )
+            if not fields["number"] or len(fields["number"]) > 100:
+                raise ValueError("Invoice number is required and must be under 100 characters.")
+            if fields["status"] not in {"draft", "sent", "paid"}:
+                raise ValueError("Invalid invoice status.")
+        if not _entry(kind, None, pid, fields):
+            raise ValueError("Entry could not be saved.")
         flash(t(msg_key), "success")
-    else:
-        flash("Invalid entry.", "error")
+    except ValueError as exc:
+        flash(str(exc), "error")
     return redirect(url_for("dashboard.project_detail", pid=pid))
 
 
@@ -457,6 +528,16 @@ def _parse_amount(raw):
         return None
 
 
+def _numeric_cell(value):
+    """Read a spreadsheet/CSV numeric cell with EN or EU separators."""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        value = float(value)
+        return value if math.isfinite(value) else None
+    text = str(value if value is not None else "").strip()
+    text = re.sub(r"\s*(?:€|EUR)\s*", "", text, flags=re.IGNORECASE)
+    return _parse_amount(text)
+
+
 def _amounts_from_text(content):
     """Extract €/EUR amounts from free text (invoices, PDFs, txt)."""
     nums = []
@@ -525,14 +606,9 @@ def parse_upload(path, filename):
                     vals = []
                     for r in rows[1:]:
                         v = r[ci] if ci < len(r) else None
-                        if isinstance(v, (int, float)):
-                            vals.append(float(v))
-                        elif isinstance(v, str):
-                            try:
-                                vals.append(float(
-                                    v.replace("€", "").replace(",", "").strip()))
-                            except ValueError:
-                                pass
+                        value = _numeric_cell(v)
+                        if value is not None:
+                            vals.append(value)
                     if vals and len(vals) >= max(1, (len(rows) - 1) // 2):
                         summary["totals"][col] = round(sum(vals), 2)
                 summary["items"] = [
@@ -565,7 +641,11 @@ def parse_upload(path, filename):
             pass
     elif ext == ".csv":
         try:
-            reader = csv.DictReader(io.StringIO(content))
+            try:
+                dialect = csv.Sniffer().sniff(content[:4096], delimiters=",;\t")
+            except csv.Error:
+                dialect = csv.excel
+            reader = csv.DictReader(io.StringIO(content), dialect=dialect)
             rows = list(reader)
             summary["rows"] = len(rows)
             summary["parsed"] = bool(rows)
@@ -574,11 +654,9 @@ def parse_upload(path, filename):
                 for col in rows[0].keys():
                     vals = []
                     for r in rows:
-                        v = (r.get(col) or "").replace("€", "").replace(",", "").strip()
-                        try:
-                            vals.append(float(v))
-                        except ValueError:
-                            pass
+                        value = _numeric_cell(r.get(col))
+                        if value is not None:
+                            vals.append(value)
                     if vals and len(vals) >= max(1, len(rows) // 2):
                         summary["totals"][col] = round(sum(vals), 2)
                 summary["items"] = rows[:50]
@@ -617,27 +695,49 @@ def index():
         if f.content_length and f.content_length > current_app.config["MAX_CONTENT_LENGTH"]:
             flash(t("an.too_big"), "error")
             return redirect(url_for("documents.index"))
-        safe = re.sub(r"[^A-Za-z0-9._-]", "_", os.path.basename(f.filename))
-        path = os.path.join(current_app.config["UPLOAD_FOLDER"],
-                            f"{company['id']}_{safe}")
-        f.save(path)
-        size = os.path.getsize(path)
-        summary_data = parse_upload(path, f.filename)
+        blob = f.read(current_app.config["MAX_CONTENT_LENGTH"] + 1)
+        if not blob or len(blob) > current_app.config["MAX_CONTENT_LENGTH"]:
+            flash(t("an.too_big") if blob else "The selected file is empty.", "error")
+            return redirect(url_for("documents.index"))
+        # Parse from a short-lived temp file, then persist the original bytes
+        # in PostgreSQL/SQLite so a Vercel instance restart cannot lose it.
+        tmp_path = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                dir=current_app.config["UPLOAD_FOLDER"], prefix="parse-",
+                suffix=ext, delete=False
+            ) as tmp:
+                tmp.write(blob)
+                tmp_path = tmp.name
+            summary_data = parse_upload(tmp_path, f.filename)
+        except OSError:
+            current_app.logger.exception("Could not stage uploaded document")
+            flash("The document could not be processed. Please retry.", "error")
+            return redirect(url_for("documents.index"))
+        finally:
+            if tmp_path:
+                try:
+                    os.remove(tmp_path)
+                except OSError:
+                    current_app.logger.warning("Temporary upload cleanup failed")
         kind = ("invoice" if "invoice" in f.filename.lower() or "racun" in f.filename.lower()
                 or "račun" in f.filename.lower() or ext == ".pdf"
                 else "spreadsheet" if ext in (".csv", ".xlsx", ".xlsm")
                 else "report" if "report" in f.filename.lower() else "other")
+        path = "db://" + uuid.uuid4().hex
         db.execute(
-            """INSERT INTO documents (company_id, filename, stored_path, kind, size, summary)
-               VALUES (?,?,?,?,?,?)""",
-            (company["id"], f.filename, path, kind, size,
+            """INSERT INTO documents
+               (company_id, filename, stored_path, content, kind, size, summary)
+               VALUES (?,?,?,?,?,?,?)""",
+            (company["id"], f.filename, path, blob, kind, len(blob),
              json.dumps(summary_data, ensure_ascii=False)),
         )
         db.commit()
         flash(t("an.uploaded"), "success")
         return redirect(url_for("documents.index"))
     docs = db.execute(
-        "SELECT * FROM documents WHERE company_id = ? ORDER BY uploaded_at DESC",
+        """SELECT id, company_id, filename, stored_path, kind, size, summary, uploaded_at
+           FROM documents WHERE company_id = ? ORDER BY uploaded_at DESC""",
         (company["id"],),
     ).fetchall()
     parsed = []
@@ -647,9 +747,40 @@ def index():
         except json.JSONDecodeError:
             s = {}
         parsed.append((d, s))
-    from .ai import ai_status
-    return render_template("documents/index.html", docs=parsed, company=company,
-                           ai=ai_status())
+    return render_template("documents/index.html", docs=parsed, company=company)
+
+
+@documents_bp.route("/<int:did>/download")
+@login_required
+def download(did):
+    db = get_db()
+    company = current_company()
+    doc = db.execute(
+        "SELECT * FROM documents WHERE id = ? AND company_id = ?",
+        (did, company["id"]),
+    ).fetchone()
+    if not doc:
+        return "Document not found", 404
+    content = doc["content"]
+    if content is not None:
+        response = send_file(
+            io.BytesIO(bytes(content)), mimetype="application/octet-stream",
+            as_attachment=True, download_name=doc["filename"], max_age=0,
+        )
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        return response
+    # Backward compatibility for older local uploads; never serve paths
+    # outside the configured upload directory.
+    if doc["stored_path"].startswith("db://"):
+        return "Document content is unavailable", 404
+    path = os.path.realpath(doc["stored_path"])
+    root = os.path.realpath(current_app.config["UPLOAD_FOLDER"])
+    if os.path.commonpath([path, root]) != root or not os.path.isfile(path):
+        return "Document content is unavailable", 404
+    response = send_file(path, mimetype="application/octet-stream",
+                         as_attachment=True, download_name=doc["filename"], max_age=0)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
 @documents_bp.route("/<int:did>/delete", methods=("POST",))
@@ -658,14 +789,15 @@ def delete(did):
     db = get_db()
     company = current_company()
     doc = db.execute(
-        "SELECT * FROM documents WHERE id = ? AND company_id = ?",
+        "SELECT id, stored_path FROM documents WHERE id = ? AND company_id = ?",
         (did, company["id"]),
     ).fetchone()
     if doc:
-        try:
-            os.remove(doc["stored_path"])
-        except OSError:
-            pass
+        if not doc["stored_path"].startswith("db://"):
+            try:
+                os.remove(doc["stored_path"])
+            except OSError:
+                pass
         db.execute("DELETE FROM documents WHERE id = ?", (did,))
         db.commit()
     return redirect(url_for("documents.index"))

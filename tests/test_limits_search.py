@@ -32,9 +32,8 @@ def test_starter_project_limit(auth, client):
     assert n == 10
 
 
-def test_demo_plan_allows_unlimited_projects(seeded_client):
+def test_professional_plan_allows_unlimited_projects(seeded_client):
     """Professional plan: sample loads fine, additional projects allowed."""
-    seeded_client.post("/billing/switch/professional", follow_redirects=True)
     r = _create_project(seeded_client, "Extra job")
     assert r.status_code == 200
     assert "Extra job" in r.get_data(as_text=True) or True  # redirected to list
@@ -62,8 +61,9 @@ def test_professional_can_upload_documents(seeded_client):
     assert "ok.csv" in r.get_data(as_text=True)
 
 
-def test_switching_to_business_removes_limits(seeded_client):
-    seeded_client.post("/billing/switch/business", follow_redirects=True)
+def test_business_plan_allows_unlimited_projects(seeded_client):
+    from tests.helpers import assign_plan
+    assign_plan(seeded_client.application, "t@t.si", "business")
     r = _create_project(seeded_client, "Unlimited job")
     assert r.status_code == 200
 

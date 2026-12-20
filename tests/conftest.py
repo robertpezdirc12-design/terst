@@ -87,5 +87,17 @@ def seeded_client(client, auth):
     """Client logged in with sample data loaded on the Professional plan."""
     auth()
     client.post("/settings/", data={"form": "sample"}, follow_redirects=True)
-    client.post("/billing/switch/professional", follow_redirects=True)
+    # Test fixtures assign entitlements directly; production users cannot
+    # self-upgrade without a verified Stripe webhook.
+    with client.application.app_context():
+        conn = get_db()
+        company = conn.execute(
+            "SELECT c.id FROM companies c JOIN users u ON u.id=c.owner_id "
+            "WHERE u.email=?", ("t@t.si",),
+        ).fetchone()
+        conn.execute(
+            "UPDATE subscriptions SET tier='professional' WHERE company_id=?",
+            (company["id"],),
+        )
+        conn.commit()
     return client

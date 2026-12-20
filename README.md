@@ -1,90 +1,85 @@
 # Margin Radar
 
-**AI-powered profit leakage detection platform** for small and medium service
-businesses — contractors, installers, maintenance firms and agencies.
+Margin Radar is a bilingual (English/Slovenian) app for service businesses to
+review project profitability and identify possible leakage from recorded hours,
+materials, expenses, and invoices. The scanner is **deterministic**, not an
+AI model. Each finding is an estimate derived from stored records and shows
+its evidence and calculation; it is not a promise of recoverable savings.
 
-Margin Radar finds where money is being lost: unbilled work, quotes that
-underestimate reality, materials never charged, labour overruns, negative-margin
-projects and systematically losing project types. Every finding shows its
-underlying data and calculation. Nothing is invented.
+Numbers on the public demo are sample data for **Montaža d.o.o.**, not customer
+results.
 
-## Quick start
+## Run locally
 
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-.venv/bin/python seed.py          # demo + admin accounts + sample projects
-.venv/bin/python run.py           # http://localhost:5000
+.venv/bin/python seed.py
+.venv/bin/python run.py
 ```
 
-Demo login: `demo@marginradar.si` / `demo1234`
-Admin login: `admin@marginradar.si` / `demo1234`
+Open <http://localhost:5000>.
+
+- Demo: `demo@marginradar.si` / `demo1234`
+- Admin: `admin@marginradar.si` / `demo1234`
+
+These credentials are for the sample workspace only. Do not reuse them for a
+real company.
+
+## Database and deployment
+
+SQLite is the local default (`instance/margin_radar.db`). Set `DATABASE_URL`
+to a PostgreSQL connection string to use persistent PostgreSQL instead. For
+Supabase, copy the connection string from that project's **Connect** dialog;
+do not guess the pooler hostname or cluster number. The production Vercel
+instance currently uses Supabase PostgreSQL. Uploaded document bytes, parsed
+summaries, and business records are stored in the configured database.
+
+Required production environment variables:
+
+| Variable | Purpose |
+|---|---|
+| `SECRET_KEY` | Stable Flask session signing key |
+| `DATABASE_URL` | PostgreSQL connection string for durable records |
+| `STRIPE_SECRET_KEY` | Stripe API access (not currently configured) |
+| `STRIPE_WEBHOOK_SECRET` | Verify Stripe subscription webhooks |
+| `STRIPE_PRICE_STARTER` | Stripe recurring price ID |
+| `STRIPE_PRICE_PROFESSIONAL` | Stripe recurring price ID |
+| `STRIPE_PRICE_BUSINESS` | Stripe recurring price ID |
+
+Checkout stays disabled unless the complete Stripe configuration is present.
+No payment or successful subscription is simulated. Configure Stripe webhook
+events for subscription creation, updates, and cancellation before accepting
+paid customers.
+
+## Functionality
+
+- Company workspace, dashboard, project estimates and actuals, work entries,
+  materials, expenses, and invoices.
+- Evidence-backed leakage scanner, historical revenue/profit trends, and CSV
+  exports.
+- Deterministic document parsing for CSV, TXT, JSON, PDF, XLSX, and XLSM.
+  Original uploaded bytes and parse summaries are stored in the database and
+  can be downloaded by the owning company. File uploads are capped at 4 MB.
+- Tenant-scoped reads, edits, exports, and document downloads.
+- Starter project cap and server-side document-upload entitlements.
+- Admin overview of users, companies, subscriptions, projects, documents, and
+  sample/recorded leakage statistics.
+- English and Slovenian interface; CSRF protection on state-changing forms.
+
+AI-assisted document analysis, team seats, multi-company memberships, a public
+API, and a customer billing portal are **not implemented**. The Business tier
+is shown as a planned tier; do not advertise those features as available.
 
 ## Tests
 
 ```bash
-.venv/bin/python -m pytest tests/ -q
+.venv/bin/python -m pytest -q
 ```
 
-37 tests cover the five leak scenarios from the product brief (quote overrun
-2,000 € → 2,350 €, unbilled work, unbilled materials, hour overruns, recurring
-losing patterns), auth workflows, uploads, i18n, exports and payment honesty.
-
-## Features
-
-- **Dashboard** — revenue, costs, gross profit, margin, detected leakage,
-  revenue trend, project margins, KPI gauges, cost breakdown
-- **Projects** — estimated vs actual costs with work log, materials, expenses
-  and invoices; per-project findings
-- **Leakage Scanner** — deterministic analysis engine (`app/engine.py`);
-  severity filters; every finding carries evidence rows + formula;
-  CSV export
-- **Documents** — upload CSV / TXT / JSON; deterministic parsing of rows and
-  totals; optional AI summary only when `AI_API_KEY` is set
-- **Reports** — margin by project type, monthly profit trend, cost breakdown,
-  CSV exports (summary / projects / findings)
-- **Subscriptions** — Starter / Professional / Business tiers; Stripe checkout
-  activates only with real credentials (`STRIPE_SECRET_KEY` + price IDs).
-  Without them checkout is disabled and clearly labelled — **no payment is
-  ever simulated**.
-- **Admin dashboard** — users, companies, tiers, platform-wide leakage
-- **i18n** — English and Slovenian, switchable everywhere
-- **Responsive** — sidebar collapses on mobile
-
-## Architecture
-
-```
-app/
-├── __init__.py    # app factory, i18n/session wiring
-├── schema.sql     # SQLite schema
-├── db.py          # data layer
-├── auth.py        # register/login/logout, guards
-├── engine.py      # deterministic leakage analysis engine (core)
-├── ai.py          # optional AI layer — key required, honest fallback
-├── billing.py     # tiers + Stripe (credentials required, no simulation)
-├── sample.py      # sample data covering all five leak scenarios
-├── charts.py      # server-side SVG charts (no CDN dependency)
-├── i18n.py        # EN/SL dictionaries
-├── views.py       # all routes
-└── templates/     # Jinja2 + static/css/app.css (dark SaaS theme)
-```
-
-Data lives in SQLite (`instance/margin_radar.db`). Uploads are stored in
-`instance/uploads/` with sanitized filenames, extension allowlist
-(CSV/TXT/JSON) and a 16 MB limit.
-
-## Configuration (optional)
-
-| Env var | Purpose |
-|---|---|
-| `SECRET_KEY` | session signing (auto-generated if unset) |
-| `DATABASE_PATH` | SQLite location |
-| `PORT` | server port (default 5000) |
-| `AI_API_KEY` | enables AI document summaries (off by default) |
-| `STRIPE_SECRET_KEY`, `STRIPE_PRICE_*`, `STRIPE_WEBHOOK_SECRET` | enable real Stripe checkout |
-
-## Principles
-
-- Every euro in a finding traces back to a database row.
-- Deterministic engine always works; AI is additive and optional.
-- No fabricated customers, revenue, market validation or payment success.
+The test suite covers project workflows, numeric validation, financial finding
+evidence and de-duplication, tenant isolation, document parsing/downloads,
+exports, bilingual templates, CSRF, plan limits, admin access, and honest
+payment messaging. Set `TEST_DATABASE_URL` to run against a disposable
+PostgreSQL test database; the test setup drops and recreates its `public`
+schema, so **never point it at production**.
