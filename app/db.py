@@ -129,4 +129,8 @@ def init_db():
 def init_app(app):
     app.teardown_appcontext(close_db)
     with app.app_context():
-        init_db()
+        try:
+            init_db()
+            app.config["DB_INIT_ERROR"] = None
+        except Exception as e:  # reported via /healthz; app must still boot
+            app.config["DB_INIT_ERROR"] = f"{type(e).__name__}: {e}"

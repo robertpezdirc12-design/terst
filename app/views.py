@@ -35,6 +35,36 @@ def t(key, **kwargs):
 
 # ---------------------------------------------------------------- landing
 
+@main_bp.route("/healthz")
+def healthz():
+    """Plain-text health probe: schema init + live DB round-trip."""
+    parts = []
+    init_err = current_app.config.get("DB_INIT_ERROR")
+    db_err = None
+    try:
+        db = get_db()
+        db.execute("SELECT 1 AS ok").fetchone()
+    except Exception as e:  # noqa: BLE001 — probe must never raise
+        db_err = f"{type(e).__name__}: {e}"
+    ok = not init_err and not db_err
+    parts.append(f"status={'ok' if ok else 'error'}")
+    if init_err:
+        parts.append(f"init_error={init_err}")
+    if db_err:
+        parts.append(f"db_error={db_err}")
+    if ok:
+        parts.append("db=postgres" if _database_url_used() else "db=sqlite")
+    return "\n".join(parts) + "\n", (200 if ok else 503)
+
+
+def _database_url_used():
+    from .db import _database_url
+    try:
+        return bool(_database_url())
+    except Exception:
+        return False
+
+
 @main_bp.route("/")
 def index():
     """Landing page.
@@ -43,9 +73,9 @@ def index():
     company (never hardcoded figures) and is explicitly labelled as sample
     data.  If the demo has not been seeded yet, the card is hidden.
     """
-    db = get_db()
     demo = None
     try:
+        db = get_db()
         from .engine import run_scan
         from .sample import DEMO_EMAIL
         row = db.execute(
