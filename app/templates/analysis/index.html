@@ -43,6 +43,7 @@
   <div class="kpi"><div class="label">{{ t('common.analysis_mode') }}</div>
     <div class="value" style="font-size:18px;color:var(--accent)">{{ t('common.engine') }}</div></div>
 </div>
+<p class="help-scanner-link"><a href="{{ url_for('dashboard.help_page') }}#numbers">{{ t('help.scanner_link') }}</a></p>
 <p class="faint mt">{{ t('an.fixed_total_note') }} · {{ t('an.last_scan') }}: {{ scanned_at }}</p>
 <p class="faint" style="margin-top:6px">⚠ {{ t('an.estimate_note') }}</p>
 

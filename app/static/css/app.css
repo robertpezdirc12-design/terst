@@ -458,3 +458,16 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
   .special-queues { grid-template-columns: minmax(0, 1fr); }
   .special-queue, .special-queue .action-item { width: 100%; }
 }
+
+/* In-app help: readable on narrow screens without horizontal scrolling. */
+.help-section { min-width: 0; overflow-wrap: anywhere; }
+.help-section h2 { margin: 0 0 14px; font-size: 18px; }
+.help-list { margin: 0; padding-left: 22px; display: grid; gap: 12px; }
+.help-list li { line-height: 1.6; }
+.help-faq { margin: 0; display: grid; gap: 14px; }
+.help-faq-item { min-width: 0; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+.help-faq-item:last-child { padding-bottom: 0; border-bottom: 0; }
+.help-faq dt { font-weight: 700; line-height: 1.5; }
+.help-faq dd { margin: 5px 0 0; color: var(--muted); line-height: 1.6; overflow-wrap: anywhere; }
+.help-scanner-link { margin: 14px 0 0; font-size: 13px; }
+.help-scanner-link a { color: var(--accent-2); text-underline-offset: 3px; }
