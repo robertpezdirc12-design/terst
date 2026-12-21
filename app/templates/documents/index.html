@@ -42,7 +42,7 @@
         <h3>{{ d.filename }}</h3>
         <div class="doc-meta">
           <span class="badge info">{{ t('doc.kind.' + d.kind) }}</span>
-          {{ (d.size / 1024)|round(1) }} KB · {{ d.uploaded_at }}
+          {{ (d.size / 1024)|round(1) }} KB · {{ d.uploaded_at|fmt_date }}
         </div>
       </div>
       <div style="display:flex;gap:6px;align-items:center">

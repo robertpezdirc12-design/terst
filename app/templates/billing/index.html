@@ -8,16 +8,18 @@
 
 <div class="plan-grid">
   {% for key, plan in tiers.items() %}
-  <div class="plan {% if sub and sub.tier == key %}current-plan{% endif %}">
-    {% if sub and sub.tier == key %}
+  <div class="plan {% if sub and sub.status == 'active' and sub.tier == key %}current-plan{% endif %}">
+    {% if sub and sub.status == 'active' and sub.tier == key %}
     <span class="badge success" style="position:absolute;top:14px;right:14px">{{ t('bill.current') }}</span>
     {% endif %}
     <h3 style="margin:0">{{ t('bill.' + key) }}</h3>
     <div class="price">{{ plan.price }} €<small>{{ t('bill.per_month') }}</small></div>
+    {% if stripe_ok %}
     <ul>
       {% for feat in plan.features %}<li>{{ t(feat) }}</li>{% endfor %}
     </ul>
-    {% if sub and sub.tier == key %}
+    {% else %}<p class="faint">{{ t('bill.feature_preview_disabled') }}</p>{% endif %}
+    {% if sub and sub.status == 'active' and sub.tier == key %}
       <button class="btn block" disabled>{{ t('bill.current') }}</button>
     {% elif stripe_ok %}
       <form method="post" action="{{ url_for('billing.checkout', tier=key) }}">
@@ -32,6 +34,8 @@
   </div>
   {% endfor %}
 </div>
+{% if not sub or sub.status != 'active' %}<div class="note mt">{{ t('bill.evaluation_access') }}</div>{% endif %}
+<p class="faint mt">{{ t('bill.vat_note') }}</p>
 
 {% if not stripe_ok %}
 <div class="note">⚠ {{ t('bill.stripe_note') }}</div>

@@ -3,14 +3,41 @@
 {% block pagetitle %}{{ t('proj.title') }}{% endblock %}
 {% block content %}
 <div class="page-head">
-  <div><h1>{{ t('proj.title') }}</h1><p>{{ company['name'] }} · {{ projects|length }} {{ t('dash.projects')|lower }}{% if q %} · “{{ q }}”{% endif %}</p></div>
+  <div><h1>{{ t('proj.title') }}</h1><p>{{ company['name'] }} · {{ project_count_label(projects|length) }}{% if q %} · “{{ q }}”{% endif %}</p></div>
   <div class="page-actions">
     <a class="btn primary" href="{{ url_for('dashboard.project_new') }}">＋ {{ t('proj.new') }}</a>
   </div>
 </div>
+<form class="toolbar card project-toolbar" method="get" action="{{ url_for('dashboard.projects_list') }}">
+  <input type="search" name="q" value="{{ q }}" placeholder="{{ t('nav.search') }}" aria-label="{{ t('nav.search') }}">
+  <label class="field"><span>{{ t('proj.filter_status') }}</span>
+    <select name="status">
+      <option value="">{{ t('proj.status.all') }}</option>
+      {% for value in ['active','completed','cancelled'] %}
+      <option value="{{ value }}" {% if status_filter == value %}selected{% endif %}>{{ t('proj.status.' + value) }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label class="field"><span>{{ t('proj.filter_type') }}</span>
+    <select name="type">
+      <option value="">{{ t('proj.type.all') }}</option>
+      {% for value in ['construction','installation','maintenance','agency','service'] %}
+      <option value="{{ value }}" {% if type_filter == value %}selected{% endif %}>{{ t('proj.type.' + value) }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label class="field"><span>{{ t('proj.sort') }}</span>
+    <select name="sort">
+      {% for value in ['date_desc','date_asc','margin_low','margin_high','status'] %}
+      <option value="{{ value }}" {% if sort == value %}selected{% endif %}>{{ t('proj.sort.' + value) }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <button class="btn" type="submit">{{ t('common.apply') }}</button>
+</form>
 <div class="card">
 {% if projects %}
-<table>
+<table class="project-table">
   <thead>
     <tr>
       <th>{{ t('proj.name') }}</th><th>{{ t('proj.client') }}</th><th>{{ t('proj.type') }}</th>
@@ -25,24 +52,27 @@
   {% for p in projects %}
   <tr>
     <td><a href="{{ url_for('dashboard.project_detail', pid=p.id) }}"><strong>{{ p.name }}</strong></a></td>
-    <td class="muted">{{ p.client }}</td>
+    <td class="muted">{{ t('proj.client.various') if p.client == 'Various' else p.client }}</td>
     <td><span class="badge info">{{ t('proj.type.' + p.type) }}</span></td>
     <td><span class="badge {{ p.status }}">{{ t('proj.status.' + p.status) }}</span></td>
-    <td class="num">{{ '%.0f'|format(p.quoted_amount) }} €</td>
-    <td class="num">{{ '%.0f'|format(p.calc_total_cost) }} €</td>
-    <td class="num">{{ '%.0f'|format(p.calc_invoiced) }} €</td>
+    <td class="num">{{ p.quoted_amount|fmt_number(0) }} €</td>
+    <td class="num">{{ p.calc_total_cost|fmt_number(0) }} €</td>
+    <td class="num">{{ p.calc_invoiced|fmt_number(0) }} €</td>
     <td class="num">
-      {% set m = (p.calc_margin or 0) * 100 %}
-      <span class="badge {{ 'success' if m >= 15 else 'warning' if m >= 0 else 'critical' }}">
-        {{ '%.1f'|format(m) }}%
-      </span>
+      {% if p.status != 'completed' %}<span class="faint">{{ t('proj.margin_not_final') }}</span>
+      {% else %}
+        {% set m = (p.calc_margin or 0) * 100 %}
+        <span class="badge {{ 'success' if m >= 15 else 'warning' if m >= 0 else 'critical' }}">
+          {{ m|fmt_number(1) }}{% if g.lang == 'sl' %} %{% else %}%{% endif %}
+        </span>
+      {% endif %}
     </td>
   </tr>
   {% endfor %}
   </tbody>
 </table>
 {% else %}
-<div class="empty">{{ t('proj.empty') }}</div>
+<div class="empty">{{ t('proj.no_search_results') if q else t('proj.empty') }}</div>
 {% endif %}
 </div>
 {% endblock %}

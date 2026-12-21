@@ -25,7 +25,7 @@ TIERS = {
     "professional": {"price": 79, "features": ["bill.prof.p1", "bill.prof.p2",
                                                 "bill.prof.p3", "bill.prof.p4",
                                                 "bill.prof.p5"]},
-    "business": {"price": 199, "features": ["bill.biz.p1", "bill.biz.p2",
+    "business": {"price": 149, "features": ["bill.biz.p1", "bill.biz.p2",
                                             "bill.biz.p3", "bill.biz.p4"]},
 }
 

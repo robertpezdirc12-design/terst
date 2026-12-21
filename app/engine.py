@@ -21,7 +21,7 @@ class Finding:
     id: str
     category: str               # unbilled | materials | estimate | trend | pattern | expense
     severity: str               # critical | warning | info
-    amount: float               # EUR recoverable / saveable
+    amount: float               # estimated amount associated with this finding; buckets may overlap
     title_key: str
     desc_key: str
     rec_key: str
@@ -30,6 +30,7 @@ class Finding:
     evidence: list = field(default_factory=list)
     project_id: int = None
     project_name: str = ""
+    impact: str = "risk"          # actual_loss | unbilled | risk
 
     def as_dict(self):
         return {
@@ -38,7 +39,7 @@ class Finding:
             "desc_key": self.desc_key, "rec_key": self.rec_key,
             "calc_key": self.calc_key, "calc_params": self.calc_params,
             "evidence": self.evidence, "project_id": self.project_id,
-            "project_name": self.project_name,
+            "project_name": self.project_name, "impact": self.impact,
         }
 
 
@@ -57,7 +58,7 @@ def project_costs(db, project_id):
           COALESCE((SELECT SUM(hours) FROM work_entries WHERE project_id = ?), 0) AS hours,
           COALESCE((SELECT SUM(quantity * unit_cost) FROM materials WHERE project_id = ?), 0) AS materials,
           COALESCE((SELECT SUM(amount) FROM expenses WHERE project_id = ?), 0) AS expenses,
-          COALESCE((SELECT SUM(amount) FROM invoices WHERE project_id = ?), 0) AS invoiced,
+          COALESCE((SELECT SUM(amount) FROM invoices WHERE project_id = ? AND status IN ('sent','paid')), 0) AS invoiced,
           COALESCE((SELECT SUM(CASE WHEN billable=1 AND invoiced=0 THEN hours * hourly_rate END)
                     FROM work_entries WHERE project_id = ?), 0) AS unbilled_work,
           COALESCE((SELECT SUM(quantity * unit_cost) FROM materials
@@ -79,6 +80,8 @@ def all_projects(db, company_id):
     out = []
     for p in rows:
         c = project_costs(db, p["id"])
+        if p["status"] == "active":
+            c["margin"] = None
         out.append({**dict(p), **{f"calc_{k}": v for k, v in c.items()}})
     return out
 
@@ -116,7 +119,7 @@ def check_unbilled_work(db, company_id, findings):
                        "label": f"{r['date']} · {r['description']} ({r['worker']})",
                        "value": f"{r['hours']} h × {r['hourly_rate']} €/h = {r['hours']*r['hourly_rate']:.2f} €"}
                       for r in rs],
-            project_id=pid, project_name=rs[0]["project_name"],
+            project_id=pid, project_name=rs[0]["project_name"], impact="unbilled",
         ))
 
 
@@ -143,7 +146,7 @@ def check_unbilled_materials(db, company_id, findings):
                        "label": f"{r['date']} · {r['name']}",
                        "value": f"{r['quantity']} × {r['unit_cost']} € = {r['quantity']*r['unit_cost']:.2f} €"}
                       for r in rs],
-            project_id=pid, project_name=rs[0]["project_name"],
+            project_id=pid, project_name=rs[0]["project_name"], impact="unbilled",
         ))
 
 
@@ -160,7 +163,8 @@ def check_quote_overrun(db, company_id, findings):
                 amount=loss, title_key="f.underrun.t", desc_key="f.underrun.d",
                 rec_key="f.underrun.r", calc_key="f.underrun.calc",
                 calc_params={"quoted": _money(p["quoted_amount"]),
-                             "cost": _money(cost), "amount": _money(loss)},
+                             "cost": _money(cost), "balance": _money(p["quoted_amount"] - cost),
+                             "amount": _money(loss)},
                 evidence=[
                     {"table": "projects", "id": p["id"], "label": "Quoted amount",
                      "value": f"{p['quoted_amount']:.2f} €"},
@@ -209,20 +213,23 @@ def check_hour_overrun(db, company_id, findings):
 def check_negative_margin(db, company_id, findings):
     projects = all_projects(db, company_id)
     for p in projects:
+        if p["status"] != "completed":
+            continue
         if p["calc_invoiced"] <= 0:
-            if p["calc_total_cost"] > 0 and p["status"] in ("active", "completed"):
+            if p["calc_total_cost"] > 0:
                 findings.append(Finding(
                     id=f"norev-{p['id']}", category="estimate", severity="critical",
                     amount=p["calc_total_cost"], title_key="f.norevenue.t",
                     desc_key="f.norevenue.d", rec_key="f.norevenue.r",
                     calc_key="f.negative.calc",
                     calc_params={"rev": _money(0), "cost": _money(p["calc_total_cost"]),
+                                 "profit": _money(-p["calc_total_cost"]),
                                  "amount": _money(p["calc_total_cost"])},
                     evidence=[{"table": "derived", "id": p["id"], "label": "Total cost",
                                "value": f"{p['calc_total_cost']:.2f} €"},
                               {"table": "invoices", "id": p["id"], "label": "Invoices",
                                "value": "0"}],
-                    project_id=p["id"], project_name=p["name"],
+                    project_id=p["id"], project_name=p["name"], impact="actual_loss",
                 ))
             continue
         if p["calc_profit"] < 0:
@@ -233,6 +240,7 @@ def check_negative_margin(db, company_id, findings):
                 calc_key="f.negative.calc",
                 calc_params={"rev": _money(p["calc_invoiced"]),
                              "cost": _money(p["calc_total_cost"]),
+                             "profit": _money(p["calc_profit"]),
                              "amount": _money(-p["calc_profit"])},
                 evidence=[
                     {"table": "invoices", "id": p["id"], "label": "Revenue (invoiced)",
@@ -244,7 +252,7 @@ def check_negative_margin(db, company_id, findings):
                     {"table": "derived", "id": p["id"], "label": "Expenses",
                      "value": f"{p['calc_expenses']:.2f} €"},
                 ],
-                project_id=p["id"], project_name=p["name"],
+                project_id=p["id"], project_name=p["name"], impact="actual_loss",
             ))
 
 
@@ -307,10 +315,11 @@ def check_expense_outliers(db, company_id, findings):
 
 def check_trend_and_patterns(db, company_id, findings):
     projects = [p for p in all_projects(db, company_id) if p["calc_invoiced"] > 0]
-    if len(projects) >= 4:
+    closed_projects = [p for p in projects if p["status"] == "completed"]
+    if len(closed_projects) >= 4:
         # chronological by id (creation order approximates time)
-        half = len(projects) // 2
-        old, new = projects[:half], projects[half:]
+        half = len(closed_projects) // 2
+        old, new = closed_projects[:half], closed_projects[half:]
         old_m = sum(p["calc_margin"] or 0 for p in old) / len(old)
         new_m = sum(p["calc_margin"] or 0 for p in new) / len(new)
         if old_m - new_m >= DECLINE_THRESHOLD and new_m < old_m:
@@ -319,7 +328,7 @@ def check_trend_and_patterns(db, company_id, findings):
                        for p in new)
             findings.append(Finding(
                 id="trend-decline", category="trend", severity="warning",
-                amount=loss, title_key="f.declining.t", desc_key="f.declining.d",
+                amount=0, title_key="f.declining.t", desc_key="f.declining.d",
                 rec_key="f.declining.r", calc_key="f.declining.calc",
                 calc_params={"old": round(old_m * 100, 1), "new": round(new_m * 100, 1)},
                 evidence=[{"table": "derived", "id": 0,
@@ -336,21 +345,24 @@ def check_trend_and_patterns(db, company_id, findings):
     for ptype, ps in by_type.items():
         if len(ps) < 2:
             continue
-        margins = [p["calc_margin"] or 0 for p in ps]
+        margins = [p["calc_profit"] / p["calc_invoiced"] for p in ps]
         avg_margin = sum(margins) / len(margins)
         if avg_margin < 0:
-            avg_loss = -sum(p["calc_profit"] for p in ps) / len(ps)
+            closed_losses = [max(0, -p["calc_profit"]) for p in ps
+                             if p["status"] == "completed"]
+            avg_loss = sum(closed_losses) / len(closed_losses) if closed_losses else 0
             findings.append(Finding(
                 id=f"pattern-{ptype}", category="pattern", severity="critical",
-                amount=-sum(p["calc_profit"] for p in ps),
+                amount=0,
                 title_key="f.recurring.t", desc_key="f.recurring.d",
                 rec_key="f.recurring.r", calc_key="f.recurring.calc",
                 calc_params={"count": len(ps), "margin": round(avg_margin * 100, 1),
                              "amount": _money(avg_loss)},
                 evidence=[{"table": "projects", "id": p["id"],
                            "label": p["name"],
-                           "value": f"margin {(p['calc_margin'] or 0)*100:.1f}% "
-                                    f"({p['calc_profit']:.2f} €)"}
+                           "value": f"margin {p['calc_profit']/p['calc_invoiced']*100:.1f}% "
+                                    f"({p['calc_profit']:.2f} €; "
+                                    f"{p['status']})"}
                           for p in ps],
             ))
 
@@ -371,16 +383,9 @@ def run_scan(db, company_id):
 
     order = {"critical": 0, "warning": 1, "info": 2}
     findings.sort(key=lambda f: (order.get(f.severity, 3), -f.amount))
-    # de-duplicate: same project + same amount = same money, count once
-    seen, deduped = set(), []
-    for f in findings:
-        key = (f.project_id, round(f.amount, 2)) if f.project_id else None
-        if key is not None and key in seen:
-            continue
-        if key is not None:
-            seen.add(key)
-        deduped.append(f)
-    return deduped
+    # Keep distinct checks even if their estimates happen to match. Their
+    # impact classes, not amount-based deduplication, control financial totals.
+    return findings
 
 
 def summary(db, company_id):
@@ -391,11 +396,17 @@ def summary(db, company_id):
     profit = revenue - costs
     margin = (profit / revenue) if revenue else 0
     findings = run_scan(db, company_id)
-    recoverable = sum(f.amount for f in findings)
+    actual_loss = sum(f.amount for f in findings if f.impact == "actual_loss")
+    unbilled_potential = sum(f.amount for f in findings if f.impact == "unbilled")
+    risk_count = sum(1 for f in findings if f.impact == "risk")
     active = sum(1 for p in projects if p["status"] == "active")
     return {
         "revenue": revenue, "costs": costs, "profit": profit, "margin": margin,
         "project_count": len(projects), "active": active,
-        "findings": findings, "recoverable": recoverable,
+        "findings": findings, "actual_loss": actual_loss,
+        "unbilled_potential": unbilled_potential, "risk_count": risk_count,
+        # There is no single additive recovery total: an unbilled item can also
+        # contribute to a completed project's realized loss.
+        "recoverable": None,
         "projects": projects,
     }

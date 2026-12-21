@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}{{ t('legal.provider') }}{% endblock %}
+{% block pagetitle %}{{ t('legal.provider') }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>{{ t('legal.provider') }}</h1></div></div>
+<div class="note">{{ t('legal.draft_note') }}</div>
+<div class="card mt">
+  <dl class="legal-details">
+    <dt>{{ t('legal.provider_name') }}</dt><dd>{{ legal.provider_name or t('legal.todo') }}</dd>
+    <dt>{{ t('legal.provider_address') }}</dt><dd>{{ legal.provider_address or t('legal.todo') }}</dd>
+    <dt>{{ t('legal.registration') }}</dt><dd>{{ legal.provider_registration or t('legal.todo') }}</dd>
+    <dt>{{ t('legal.vat_id') }}</dt><dd>{{ legal.provider_vat or t('legal.todo') }}</dd>
+    <dt>{{ t('legal.contact') }}</dt><dd>{% if legal.contact_email %}<a href="mailto:{{ legal.contact_email }}">{{ legal.contact_email }}</a>{% else %}{{ t('legal.todo') }}{% endif %}</dd>
+  </dl>
+</div>
+{% endblock %}

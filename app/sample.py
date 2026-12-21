@@ -250,7 +250,33 @@ def load_sample(db, company_id, reset=False):
             (pids[pi], num, amt, dt, st),
         )
 
+    db.execute("UPDATE companies SET sample_data=1 WHERE id=?", (company_id,))
     db.commit()
+    return True
+
+
+def seed_demo_if_missing(db):
+    """Ensure the publicly advertised demo login exists in a fresh workspace."""
+    existing = db.execute("SELECT id FROM users WHERE email=?", (DEMO_EMAIL,)).fetchone()
+    if existing:
+        return False
+    from werkzeug.security import generate_password_hash
+
+    uid = db.execute(
+        "INSERT INTO users (email, password_hash, name, role, lang) VALUES (?,?,?,?,?) RETURNING id",
+        (DEMO_EMAIL, generate_password_hash(DEMO_PASSWORD), "Demo Uporabnik", "user", "sl"),
+    ).fetchone()["id"]
+    cid = db.execute(
+        "INSERT INTO companies (owner_id, name, industry) VALUES (?,?,?) RETURNING id",
+        (uid, "Montaža d.o.o.", "construction"),
+    ).fetchone()["id"]
+    db.execute("UPDATE companies SET sample_data=1 WHERE id=?", (cid,))
+    db.execute(
+        "INSERT INTO subscriptions (company_id, tier, status) VALUES (?, 'professional', 'active')",
+        (cid,),
+    )
+    db.commit()
+    load_sample(db, cid)
     return True
 
 
@@ -274,6 +300,7 @@ def seed_all(db):
         " RETURNING id",
         (uid, "Montaža d.o.o.", "construction"),
     ).fetchone()["id"]
+    db.execute("UPDATE companies SET sample_data=1 WHERE id=?", (cid,))
     db.execute(
         "INSERT INTO subscriptions (company_id, tier) VALUES (?, 'professional')",
         (cid,),

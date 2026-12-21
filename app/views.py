@@ -6,11 +6,12 @@ import math
 import os
 import re
 import tempfile
-from datetime import date
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 import uuid
 
 from flask import (Blueprint, current_app, flash, g, redirect, render_template,
-                   request, send_file, url_for)
+                   request, send_file, session, url_for)
 
 from .auth import admin_required, login_required
 from .db import get_db
@@ -35,6 +36,47 @@ def current_company():
 def t(key, **kwargs):
     """Shorthand for g.t — must be called inside request context."""
     return g.t(key, **kwargs)
+
+
+def _monthly_financials(db, company_id):
+    """Revenue uses invoice dates; costs use their own entry dates."""
+    totals = {}
+    queries = (
+        ("revenue", """SELECT substr(i.date,1,7) AS ym, SUM(i.amount) AS value
+                       FROM invoices i JOIN projects p ON p.id=i.project_id
+                       WHERE p.company_id=? AND i.status IN ('sent','paid') GROUP BY ym"""),
+        ("labor", """SELECT substr(w.date,1,7) AS ym, SUM(w.hours*w.hourly_rate) AS value
+                       FROM work_entries w JOIN projects p ON p.id=w.project_id
+                       WHERE p.company_id=? GROUP BY ym"""),
+        ("materials", """SELECT substr(m.date,1,7) AS ym, SUM(m.quantity*m.unit_cost) AS value
+                           FROM materials m JOIN projects p ON p.id=m.project_id
+                           WHERE p.company_id=? GROUP BY ym"""),
+        ("expenses", """SELECT substr(e.date,1,7) AS ym, SUM(e.amount) AS value
+                           FROM expenses e JOIN projects p ON p.id=e.project_id
+                           WHERE p.company_id=? GROUP BY ym"""),
+    )
+    for key, sql in queries:
+        for row in db.execute(sql, (company_id,)).fetchall():
+            totals.setdefault(row["ym"], {"revenue": 0.0, "labor": 0.0,
+                                           "materials": 0.0, "expenses": 0.0})
+            totals[row["ym"]][key] = float(row["value"] or 0)
+    if not totals:
+        return []
+    first, last = min(totals), max(totals)
+    cursor = date(int(first[:4]), int(first[5:7]), 1)
+    end = date(int(last[:4]), int(last[5:7]), 1)
+    months = []
+    while cursor <= end:
+        ym = cursor.strftime("%Y-%m")
+        values = totals.get(ym, {"revenue": 0.0, "labor": 0.0,
+                                 "materials": 0.0, "expenses": 0.0})
+        cost = values["labor"] + values["materials"] + values["expenses"]
+        months.append({"ym": ym, "revenue": values["revenue"], "labor": values["labor"],
+                       "materials": values["materials"], "expenses": values["expenses"],
+                       "cost": cost, "profit": values["revenue"] - cost})
+        cursor = date(cursor.year + (cursor.month == 12),
+                      1 if cursor.month == 12 else cursor.month + 1, 1)
+    return months
 
 
 def _number(form, key, *, default=0, maximum=1_000_000_000, allow_zero=True):
@@ -83,6 +125,31 @@ def _project_form_values(form, existing=None):
 
 
 # ---------------------------------------------------------------- landing
+
+def _legal_context():
+    return {
+        "provider_name": os.environ.get("LEGAL_PROVIDER_NAME", ""),
+        "provider_address": os.environ.get("LEGAL_PROVIDER_ADDRESS", ""),
+        "provider_registration": os.environ.get("LEGAL_REGISTRATION_ID", ""),
+        "provider_vat": os.environ.get("LEGAL_VAT_ID", ""),
+        "contact_email": os.environ.get("SUPPORT_EMAIL", ""),
+    }
+
+
+@main_bp.route("/terms")
+def terms():
+    return render_template("legal/terms.html", legal=_legal_context())
+
+
+@main_bp.route("/privacy")
+def privacy():
+    return render_template("legal/privacy.html", legal=_legal_context())
+
+
+@main_bp.route("/provider")
+def provider():
+    return render_template("legal/provider.html", legal=_legal_context())
+
 
 @main_bp.route("/healthz")
 def healthz():
@@ -136,7 +203,9 @@ def index():
             findings = run_scan(db, row["id"])
             top = max(findings, key=lambda f: f.amount) if findings else None
             demo = {
-                "total": sum(f.amount for f in findings),
+                "actual_loss": sum(f.amount for f in findings if f.impact == "actual_loss"),
+                "unbilled": sum(f.amount for f in findings if f.impact == "unbilled"),
+                "risk_count": sum(1 for f in findings if f.impact == "risk"),
                 "n": len(findings),
                 "crit": sum(1 for f in findings if f.severity == "critical"),
                 "top": top,
@@ -156,39 +225,15 @@ def index():
     s = summary(db, company["id"])
     projects = s["projects"]
 
-    months = db.execute(
-        """
-        SELECT substr(i.date, 1, 7) AS ym, SUM(i.amount) AS amt
-        FROM invoices i JOIN projects p ON p.id = i.project_id
-        WHERE p.company_id = ?
-        GROUP BY ym ORDER BY ym DESC LIMIT 12
-        """, (company["id"],),
-    ).fetchall()
-    trend = list(reversed([dict(m) for m in months]))
-
+    trend = _monthly_financials(db, company["id"])
+    trend_range = f"{trend[0]['ym']} — {trend[-1]['ym']}" if trend else ""
     margin_rows = sorted(
         [p for p in projects if p["calc_invoiced"] > 0],
         key=lambda p: -p["calc_invoiced"],
     )[:6]
-
-    n = len(projects) or 1
-    on_budget = sum(1 for p in projects
-                    if p["quoted_amount"] > 0 and p["calc_total_cost"] <= p["quoted_amount"])
-    billed = sum(1 for p in projects
-                 if p["calc_invoiced"] > 0 and p["calc_unbilled_work"] == 0
-                 and p["calc_unbilled_materials"] == 0)
-    healthy = sum(1 for p in projects
-                  if p["calc_margin"] is not None and p["calc_margin"] >= 0.15)
-    on_track = sum(1 for p in projects if p["status"] != "cancelled")
-    kpis = [
-        {"label": t("dash.kpi.onbudget"), "value": round(100 * on_budget / n)},
-        {"label": t("dash.kpi.ontrack"), "value": round(100 * on_track / n)},
-        {"label": t("dash.kpi.marginhealthy"), "value": round(100 * healthy / n)},
-        {"label": t("dash.kpi.billed"), "value": round(100 * billed / n)},
-    ]
     return render_template(
-        "dashboard.html", s=s, trend=trend, margin_rows=margin_rows, kpis=kpis,
-        company=company,
+        "dashboard.html", s=s, trend=trend, trend_range=trend_range,
+        margin_rows=margin_rows, company=company,
     )
 
 
@@ -201,14 +246,39 @@ def projects_list():
     company = current_company()
     projects = all_projects(db, company["id"])
     q = (request.args.get("q") or "").strip().lower()
+    status_filter = request.args.get("status", "")
+    type_filter = request.args.get("type", "")
+    if type_filter not in {"construction", "installation", "maintenance", "agency", "service"}:
+        type_filter = ""
+    if status_filter not in {"active", "completed", "cancelled"}:
+        status_filter = ""
+    sort = request.args.get("sort", "date_desc")
+    if sort not in {"date_desc", "date_asc", "margin_low", "margin_high", "status"}:
+        sort = "date_desc"
     if q:
         projects = [p for p in projects
                     if q in p["name"].lower()
                     or q in (p["client"] or "").lower()
                     or q in p["type"].lower()
                     or q in p["status"].lower()]
+    if status_filter:
+        projects = [p for p in projects if p["status"] == status_filter]
+    if type_filter:
+        projects = [p for p in projects if p["type"] == type_filter]
+    if sort == "date_asc":
+        projects.sort(key=lambda p: p["start_date"] or p["created_at"] or "")
+    elif sort == "margin_low":
+        projects.sort(key=lambda p: (p["status"] != "completed", p["calc_margin"] or 0))
+    elif sort == "margin_high":
+        projects.sort(key=lambda p: (p["status"] != "completed", -(p["calc_margin"] or 0)))
+    elif sort == "status":
+        projects.sort(key=lambda p: ({"active": 0, "completed": 1, "cancelled": 2}.get(p["status"], 3),
+                                     p["name"].lower()))
+    else:
+        projects.sort(key=lambda p: p["start_date"] or p["created_at"] or "", reverse=True)
     return render_template("projects/list.html", projects=projects,
-                           company=company, q=q)
+                           company=company, q=q, sort=sort,
+                           status_filter=status_filter, type_filter=type_filter)
 
 
 @dashboard_bp.route("/projects/new", methods=("GET", "POST"))
@@ -249,8 +319,10 @@ def project_detail(pid):
         (pid, company["id"]),
     ).fetchone()
     if project is None:
-        return render_template("error.html", code=404, message="Project not found."), 404
+        return render_template("error.html", code=404, message=t("common.not_found")), 404
     calc = project_costs(db, pid)
+    if project["status"] == "active":
+        calc["margin"] = None
     work = db.execute(
         "SELECT * FROM work_entries WHERE project_id = ? ORDER BY date", (pid,)
     ).fetchall()
@@ -264,10 +336,12 @@ def project_detail(pid):
         "SELECT * FROM invoices WHERE project_id = ? ORDER BY date", (pid,)
     ).fetchall()
     findings = [f for f in run_scan(db, company["id"]) if f.project_id == pid]
+    entry_draft = session.pop(f"entry_draft_{pid}", {})
     return render_template(
         "projects/detail.html", project=project, calc=calc, work=work,
         materials=materials, expenses=expenses, invoices=invoices,
         findings=findings, company=company, today=date.today().isoformat(),
+        entry_draft=entry_draft,
     )
 
 
@@ -281,7 +355,7 @@ def project_edit(pid):
         (pid, company["id"]),
     ).fetchone()
     if project is None:
-        return render_template("error.html", code=404, message="Project not found."), 404
+        return render_template("error.html", code=404, message=t("common.not_found")), 404
     if request.method == "POST":
         try:
             values = _project_form_values(request.form, project)
@@ -337,10 +411,10 @@ def _entry(kind, table, pid, fields):
             )
         elif kind == "invoice":
             db.execute(
-                """INSERT INTO invoices (project_id, number, amount, date, status)
-                   VALUES (?,?,?,?,?)""",
+                """INSERT INTO invoices (project_id, number, amount, date, due_date, status)
+                   VALUES (?,?,?,?,?,?)""",
                 (pid, fields["number"], fields["amount"], fields["date"],
-                 fields.get("status", "sent")),
+                 fields.get("due_date"), fields.get("status", "sent")),
             )
         db.commit()
         return True
@@ -400,17 +474,25 @@ def project_add_entry(pid):
             fields.update(
                 number=(request.form.get("number") or "").strip(),
                 amount=_number(request.form, "amount", allow_zero=False),
+                due_date=_iso_date(request.form.get("due_date"), "due date"),
                 status=request.form.get("invoice_status", "sent"),
             )
             if not fields["number"] or len(fields["number"]) > 100:
                 raise ValueError("Invoice number is required and must be under 100 characters.")
             if fields["status"] not in {"draft", "sent", "paid"}:
                 raise ValueError("Invalid invoice status.")
+            if fields["due_date"] and fields["due_date"] < fields["date"]:
+                raise ValueError("Due date cannot be before invoice date.")
         if not _entry(kind, None, pid, fields):
             raise ValueError("Entry could not be saved.")
+        session.pop(f"entry_draft_{pid}", None)
         flash(t(msg_key), "success")
-    except ValueError as exc:
-        flash(str(exc), "error")
+    except ValueError:
+        session[f"entry_draft_{pid}"] = {
+            "kind": kind,
+            "values": {k: v for k, v in request.form.items() if k != "csrf_token"},
+        }
+        flash(t("validation.invalid_entry"), "error")
     return redirect(url_for("dashboard.project_detail", pid=pid))
 
 
@@ -426,6 +508,83 @@ def project_delete(pid):
     return redirect(url_for("dashboard.projects_list"))
 
 
+@dashboard_bp.route("/entries/<table>/<int:eid>/edit", methods=("GET", "POST"))
+@login_required
+def entry_edit(table, eid):
+    kinds = {"work_entries": "work", "materials": "material",
+             "expenses": "expense", "invoices": "invoice"}
+    kind = kinds.get(table)
+    if not kind:
+        return render_template("error.html", code=404, message=t("common.not_found")), 404
+    db = get_db()
+    company = current_company()
+    row = db.execute(
+        f"SELECT e.* FROM {table} e JOIN projects p ON p.id=e.project_id "
+        "WHERE e.id=? AND p.company_id=?", (eid, company["id"]),
+    ).fetchone()
+    if not row:
+        return render_template("error.html", code=404, message=t("common.not_found")), 404
+    entry = dict(row)
+    if request.method == "POST":
+        try:
+            entry_date = _iso_date(request.form.get("date"), "entry date")
+            if not entry_date:
+                raise ValueError("Date is required.")
+            if kind == "work":
+                description = (request.form.get("description") or "").strip()
+                worker = (request.form.get("worker") or "").strip()
+                hours = _number(request.form, "hours", maximum=1_000_000, allow_zero=False)
+                rate = _number(request.form, "rate")
+                if not description or len(description) > 240 or len(worker) > 120:
+                    raise ValueError("Invalid description.")
+                db.execute("""UPDATE work_entries SET description=?, date=?, hours=?, worker=?,
+                             hourly_rate=?, billable=?, invoiced=? WHERE id=? AND project_id=?""",
+                           (description, entry_date, hours, worker, rate,
+                            int(bool(request.form.get("billable"))),
+                            int(bool(request.form.get("invoiced"))), eid, entry["project_id"]))
+            elif kind == "material":
+                name = (request.form.get("name") or "").strip()
+                quantity = _number(request.form, "quantity", allow_zero=False)
+                unit_cost = _number(request.form, "unit_cost")
+                if not name or len(name) > 180:
+                    raise ValueError("Invalid material name.")
+                db.execute("""UPDATE materials SET name=?, date=?, quantity=?, unit_cost=?,
+                             billable=?, invoiced=? WHERE id=? AND project_id=?""",
+                           (name, entry_date, quantity, unit_cost,
+                            int(bool(request.form.get("billable"))),
+                            int(bool(request.form.get("invoiced"))), eid, entry["project_id"]))
+            elif kind == "expense":
+                category = request.form.get("category", "other")
+                description = (request.form.get("description") or "").strip()
+                amount = _number(request.form, "amount", allow_zero=False)
+                if category not in {"transport", "equipment", "subcontract", "permits", "other"}:
+                    raise ValueError("Invalid category.")
+                db.execute("""UPDATE expenses SET category=?, description=?, amount=?, date=?
+                             WHERE id=? AND project_id=?""",
+                           (category, description, amount, entry_date, eid, entry["project_id"]))
+            else:
+                number = (request.form.get("number") or "").strip()
+                amount = _number(request.form, "amount", allow_zero=False)
+                due_date = _iso_date(request.form.get("due_date"), "due date")
+                status = request.form.get("status", "sent")
+                if not number or len(number) > 100 or status not in {"draft", "sent", "paid"}:
+                    raise ValueError("Invalid invoice.")
+                if due_date and due_date < entry_date:
+                    raise ValueError("Due date cannot be before invoice date.")
+                db.execute("""UPDATE invoices SET number=?, amount=?, date=?, due_date=?, status=?
+                             WHERE id=? AND project_id=?""",
+                           (number, amount, entry_date, due_date, status, eid, entry["project_id"]))
+            db.commit()
+            flash(t("proj.entry_updated"), "success")
+            return redirect(url_for("dashboard.project_detail", pid=entry["project_id"]))
+        except ValueError:
+            flash(t("validation.invalid_entry"), "error")
+            return render_template("projects/entry_edit.html", table=table, kind=kind,
+                                   entry=entry, values=request.form, company=company)
+    return render_template("projects/entry_edit.html", table=table, kind=kind,
+                           entry=entry, values={}, company=company)
+
+
 @dashboard_bp.route("/entries/<table>/<int:eid>/delete", methods=("POST",))
 @login_required
 def entry_delete(table, eid):
@@ -434,13 +593,30 @@ def entry_delete(table, eid):
         return "Forbidden", 403
     db = get_db()
     company = current_company()
-    db.execute(
-        f"""DELETE FROM {table} WHERE id = ? AND project_id IN
-            (SELECT id FROM projects WHERE company_id = ?)""",
-        (eid, company["id"]),
-    )
+    row = db.execute(
+        f"""SELECT e.*, e.project_id FROM {table} e JOIN projects p ON p.id=e.project_id
+            WHERE e.id=? AND p.company_id=?""", (eid, company["id"]),
+    ).fetchone()
+    if not row:
+        flash(t("validation.entry_missing"), "error")
+        return redirect(request.referrer or url_for("dashboard.projects_list"))
+    if table == "work_entries":
+        label = row["description"]
+    elif table == "materials":
+        label = row["name"]
+    elif table == "expenses":
+        label = row["description"] or row["category"]
+    else:
+        label = row["number"]
+    if request.form.get("confirmed") != "yes":
+        return render_template(
+            "projects/entry_delete_confirm.html", item=label, table=table,
+            eid=eid, pid=row["project_id"], company=company,
+        )
+    db.execute(f"DELETE FROM {table} WHERE id=?", (eid,))
     db.commit()
-    return redirect(request.referrer or url_for("dashboard.projects_list"))
+    flash(t("proj.entry_deleted", item=label), "success")
+    return redirect(url_for("dashboard.project_detail", pid=row["project_id"]))
 
 
 # ---------------------------------------------------------------- analysis
@@ -453,16 +629,22 @@ def index():
     all_f = run_scan(db, company["id"])
     crit = sum(1 for f in all_f if f.severity == "critical")
     warn = sum(1 for f in all_f if f.severity == "warning")
+    actual_loss = sum(f.amount for f in all_f if f.impact == "actual_loss")
+    unbilled_potential = sum(f.amount for f in all_f if f.impact == "unbilled")
+    risk_count = sum(1 for f in all_f if f.impact == "risk")
     findings = all_f
     sev = request.args.get("severity")
     if sev in ("critical", "warning", "info"):
         findings = [f for f in all_f if f.severity == sev]
-    total = sum(f.amount for f in findings)
+    scanned_at = datetime.now(ZoneInfo("Europe/Ljubljana")).strftime(
+        "%d.%m.%Y %H:%M" if g.lang == "sl" else "%Y-%m-%d %H:%M"
+    )
     return render_template(
-        "analysis/index.html", findings=findings, total=total, crit=crit, warn=warn,
+        "analysis/index.html", findings=findings, crit=crit, warn=warn,
+        actual_loss=actual_loss, unbilled_potential=unbilled_potential,
+        risk_count=risk_count, scanned_at=scanned_at,
         severity=sev or "", company=company,
     )
-
 
 @analysis_bp.route("/export")
 @login_required
@@ -472,12 +654,17 @@ def export():
     findings = run_scan(db, company["id"])
     out = io.StringIO()
     w = csv.writer(out)
-    w.writerow(["id", "severity", "category", "project", "title", "amount_eur",
-                "calculation"])
+    w.writerow([g.t("csv.id"), g.t("csv.severity"), g.t("csv.category"),
+                g.t("csv.project"), g.t("csv.title"), g.t("csv.amount_eur"),
+                g.t("csv.calculation")])
     for f in findings:
         calc = g.t(f.calc_key, **f.calc_params)
-        w.writerow([f.id, f.severity, f.category, f.project_name,
-                    g.t(f.title_key), f"{f.amount:.2f}", calc])
+        if g.lang == "sl":
+            calc = re.sub(r"(?<![\w])(-?\d[\d,]*(?:\.\d+)?)(?![\w])",
+                          lambda m: m.group(1).replace(",", "\0").replace(".", ",").replace("\0", "."), calc)
+        amount = f"{f.amount:.2f}" if g.lang != "sl" else f"{f.amount:.2f}".replace(".", ",")
+        w.writerow([f.id, g.t("an.severity." + f.severity), g.t("an.category." + f.category),
+                    f.project_name, g.t(f.title_key), amount, calc])
     out.seek(0)
     return send_file(
         io.BytesIO(out.read().encode("utf-8-sig")),
@@ -841,6 +1028,8 @@ def index():
     # by type
     by_type = {}
     for p in projects:
+        if p["status"] != "completed":
+            continue
         d = by_type.setdefault(p["type"], {"revenue": 0, "cost": 0, "count": 0})
         d["revenue"] += p["calc_invoiced"]
         d["cost"] += p["calc_total_cost"]
@@ -849,39 +1038,37 @@ def index():
                   "margin": (v["revenue"] - v["cost"]) / v["revenue"] if v["revenue"] else 0}
                  for k, v in by_type.items()]
 
-    # cost breakdown
-    breakdown = {
-        "labor": sum(p["calc_labor"] for p in projects),
-        "materials": sum(p["calc_materials"] for p in projects),
-        "expenses": sum(p["calc_expenses"] for p in projects),
+    # Revenue follows invoice dates; every cost follows its recorded date.
+    monthly_all = _monthly_financials(db, company["id"])
+    available_months = [m["ym"] for m in monthly_all]
+    start_month = request.args.get("start", "").strip()
+    end_month = request.args.get("end", "").strip()
+    if start_month not in available_months:
+        start_month = ""
+    if end_month not in available_months:
+        end_month = ""
+    if start_month and end_month and start_month > end_month:
+        start_month, end_month = end_month, start_month
+    monthly = [m for m in monthly_all
+               if (not start_month or m["ym"] >= start_month)
+               and (not end_month or m["ym"] <= end_month)]
+    monthly_totals = {
+        "revenue": sum(m["revenue"] for m in monthly),
+        "cost": sum(m["cost"] for m in monthly),
+        "profit": sum(m["profit"] for m in monthly),
     }
-
-    # monthly profit trend
-    months = db.execute(
-        """
-        SELECT substr(i.date, 1, 7) AS ym, SUM(i.amount) AS revenue
-        FROM invoices i JOIN projects p ON p.id = i.project_id
-        WHERE p.company_id = ? GROUP BY ym ORDER BY ym
-        """, (company["id"],),
-    ).fetchall()
-    monthly = []
-    for m in months:
-        cost = db.execute(
-            """
-            SELECT COALESCE(
-              (SELECT SUM(hours*hourly_rate) FROM work_entries w
-                 JOIN projects p2 ON p2.id=w.project_id
-                WHERE p2.company_id=? AND substr(w.date, 1, 7)=?), 0)
-            + COALESCE(
-              (SELECT SUM(amount) FROM expenses e JOIN projects p3 ON p3.id=e.project_id
-                WHERE p3.company_id=? AND substr(e.date, 1, 7)=?), 0)
-            AS cost
-            """, (company["id"], m["ym"], company["id"], m["ym"]),
-        ).fetchone()["cost"]
-        monthly.append({"ym": m["ym"], "revenue": m["revenue"], "cost": cost,
-                        "profit": m["revenue"] - cost})
+    breakdown = {key: sum(m[key] for m in monthly)
+                 for key in ("labor", "materials", "expenses")}
+    # The cash-flow KPIs follow the selected period; scan impact buckets remain all-time.
+    s = dict(s)
+    s["revenue"] = monthly_totals["revenue"]
+    s["costs"] = monthly_totals["cost"]
+    s["profit"] = monthly_totals["profit"]
+    s["margin"] = s["profit"] / s["revenue"] if s["revenue"] else 0
     return render_template("reports/index.html", s=s, type_rows=type_rows,
-                           breakdown=breakdown, monthly=monthly, company=company)
+                           breakdown=breakdown, monthly=monthly,
+                           monthly_totals=monthly_totals, available_months=available_months,
+                           start_month=start_month, end_month=end_month, company=company)
 
 
 @reports_bp.route("/export/<what>")
@@ -897,15 +1084,36 @@ def export(what):
             rows.append([p["name"], p["client"], p["type"], p["status"],
                          f"{p['quoted_amount']:.2f}", f"{p['calc_total_cost']:.2f}",
                          f"{p['calc_invoiced']:.2f}", f"{p['calc_profit']:.2f}",
-                         f"{(p['calc_margin'] or 0)*100:.1f}"])
+                         (f"{(p['calc_margin'] or 0)*100:.1f}" if p["status"] == "completed" else "")])
         return _csv_response(rows, "projects.csv")
     if what == "summary":
-        rows = [["metric", "value_eur"],
+        monthly_all = _monthly_financials(db, company["id"])
+        valid_months = {m["ym"] for m in monthly_all}
+        start_month = request.args.get("start", "").strip()
+        end_month = request.args.get("end", "").strip()
+        start_month = start_month if start_month in valid_months else ""
+        end_month = end_month if end_month in valid_months else ""
+        if start_month and end_month and start_month > end_month:
+            start_month, end_month = end_month, start_month
+        period = [m for m in monthly_all
+                  if (not start_month or m["ym"] >= start_month)
+                  and (not end_month or m["ym"] <= end_month)]
+        s = dict(s)
+        s["revenue"] = sum(m["revenue"] for m in period)
+        s["costs"] = sum(m["cost"] for m in period)
+        s["profit"] = sum(m["profit"] for m in period)
+        s["margin"] = s["profit"] / s["revenue"] if s["revenue"] else 0
+        period_label = f"{start_month or 'all'}..{end_month or 'all'}"
+        rows = [["metric", "value_or_note"],
+                ["period_months", period_label],
                 ["revenue", f"{s['revenue']:.2f}"],
                 ["costs", f"{s['costs']:.2f}"],
                 ["gross_profit", f"{s['profit']:.2f}"],
                 ["gross_margin_pct", f"{s['margin']*100:.1f}"],
-                ["detected_leakage", f"{s['recoverable']:.2f}"],
+                ["detected_leakage", "not additive; see separate impact buckets"],
+                ["actual_loss_completed_projects", f"{s['actual_loss']:.2f}"],
+                ["unbilled_potential", f"{s['unbilled_potential']:.2f}"],
+                [g.t("csv.risk_only"), str(s['risk_count'])],
                 ["projects", str(s['project_count'])]]
         return _csv_response(rows, "summary.csv")
     return "Unknown report", 404
@@ -966,7 +1174,8 @@ def index():
     per_company = {}
     for c in companies:
         fs = run_scan(db, c["id"])
-        cl = sum(f.amount for f in fs)
+        cl = (sum(f.amount for f in fs if f.impact == "actual_loss")
+              + sum(f.amount for f in fs if f.impact == "unbilled"))
         per_company[c["id"]] = cl
         leakage += cl
         n_findings += len(fs)

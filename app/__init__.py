@@ -35,7 +35,65 @@ def create_app(test_config=None):
 
     db.init_app(app)
 
-    if ON_VERCEL:
+    def local_number(value, decimals=0):
+        try:
+            rendered = f"{float(value):,.{int(decimals)}f}"
+        except (TypeError, ValueError, OverflowError):
+            return value
+        if getattr(g, "lang", "en") == "sl":
+            return rendered.replace(",", "\u0000").replace(".", ",").replace("\u0000", ".")
+        return rendered
+
+    def local_date(value):
+        if not value:
+            return "—"
+        try:
+            from datetime import date
+            parsed = date.fromisoformat(str(value)[:10])
+            if getattr(g, "lang", "en") == "sl":
+                return f"{parsed.day}. {parsed.month}. {parsed.year}"
+            return parsed.strftime("%b %d, %Y")
+        except (TypeError, ValueError):
+            return value
+
+    def local_month(value):
+        raw = str(value or "")
+        try:
+            year, month = (int(part) for part in raw[:7].split("-"))
+            months_en = ("January", "February", "March", "April", "May", "June",
+                         "July", "August", "September", "October", "November", "December")
+            months_sl = ("januar", "februar", "marec", "april", "maj", "junij",
+                         "julij", "avgust", "september", "oktober", "november", "december")
+            name = (months_sl if getattr(g, "lang", "en") == "sl" else months_en)[month - 1]
+            return f"{name} {year}"
+        except (ValueError, IndexError):
+            return value
+
+    def localize_text_numbers(value):
+        if getattr(g, "lang", "en") != "sl" or value is None:
+            return value
+        import re
+        pattern = re.compile(r"(?<![\w])(-?\d[\d,]*(?:\.\d+)?)(?![\w])")
+
+        def convert(match):
+            token = match.group(1)
+            decimals = len(token.rsplit(".", 1)[1]) if "." in token else 0
+            try:
+                return local_number(float(token.replace(",", "")), decimals)
+            except (TypeError, ValueError, OverflowError):
+                return token
+
+        return pattern.sub(convert, str(value))
+
+    app.add_template_filter(local_number, "fmt_number")
+    app.add_template_filter(localize_text_numbers, "fmt_text_numbers")
+    app.add_template_filter(local_date, "fmt_date")
+    app.add_template_filter(local_month, "fmt_month")
+
+    # Seed the demo workspace for fresh local preview databases as well as
+    # Vercel's ephemeral runtime; test databases deliberately stay empty.
+    if ON_VERCEL or (not app.config.get("TESTING") and not app.config.get("DATABASE_URL")
+                     and not os.environ.get("DATABASE_URL")):
         _seed_if_empty(app)
 
     from .auth import bp as auth_bp
@@ -76,12 +134,39 @@ def create_app(test_config=None):
     @app.context_processor
     def inject_globals():
         from . import charts
+        user = getattr(g, "user", None)
+        demo_mode = False
+        if user is not None:
+            try:
+                company = db.get_db().execute(
+                    "SELECT sample_data FROM companies WHERE owner_id=?", (user["id"],)
+                ).fetchone()
+                demo_mode = bool(company and company["sample_data"])
+            except Exception:
+                demo_mode = False
+        def project_count_label(count):
+            count = int(count)
+            if g.lang == "sl":
+                n10, n100 = count % 10, count % 100
+                word = ("projekt" if n10 == 1 and n100 != 11 else
+                        "projekta" if n10 == 2 and n100 != 12 else
+                        "projekti" if n10 in (3, 4) and n100 not in (13, 14) else "projektov")
+            else:
+                word = "project" if count == 1 else "projects"
+            return f"{local_number(count, 0)} {word}"
+
         return {"t": g.t, "lang": g.lang, "LANGS": LANGS, "charts": charts,
                 "csrf_token": session.get("csrf_token", ""),
-                "current_user": getattr(g, "user", None)}
+                "current_user": user, "demo_mode": demo_mode,
+                "project_count_label": project_count_label}
 
     from .auth import load_user
     app.before_request(load_user)
+
+    @app.errorhandler(404)
+    def not_found(_error):
+        from flask import render_template
+        return render_template("error.html", code=404, message=g.t("common.not_found")), 404
 
     @app.before_request
     def csrf_protect():
@@ -115,5 +200,8 @@ def _seed_if_empty(app):
             if n == 0:
                 from .sample import seed_all
                 seed_all(conn)
+            else:
+                from .sample import seed_demo_if_missing
+                seed_demo_if_missing(conn)
         except Exception:
             app.logger.exception("auto-seed failed")

@@ -9,7 +9,7 @@
       <span class="brand-name">{{ t('app.name') }}</span>
     </div>
     <h1>{{ t('auth.register.title') }}</h1>
-    <p class="sub">{{ t('landing.sample.sub') }}</p>
+    <p class="sub">{{ t('landing.pricing_note') }}</p>
     {% with messages = get_flashed_messages(with_categories=true) %}
       {% for cat, msg in messages %}<div class="flash {{ cat }}" style="margin-bottom:10px">{{ msg }}</div>{% endfor %}
     {% endwith %}

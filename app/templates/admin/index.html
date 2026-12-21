@@ -14,7 +14,7 @@
   <div class="kpi"><div class="label">{{ t('adm.projects') }}</div>
     <div class="value">{{ n_projects }}</div></div>
   <div class="kpi bad"><div class="label">{{ t('adm.platform_leakage') }}</div>
-    <div class="value">{{ '%.0f'|format(leakage) }} €</div></div>
+    <div class="value">{{ leakage|fmt_number(0) }} €</div></div>
 </div>
 
 <div class="grid grid-kpi">
@@ -79,7 +79,7 @@
           <td><strong>{{ c.name }}</strong></td>
           <td class="muted">{{ c.owner_name }}</td>
           <td><span class="badge tier">{{ c.tier or '—' }}</span></td>
-          <td class="num">{{ '%.0f'|format(per_company.get(c.id, 0)) }} €</td>
+          <td class="num">{{ per_company.get(c.id, 0)|fmt_number(0) }} €</td>
         </tr>
         {% else %}
         <tr><td colspan="4" class="faint">{{ t('common.none') }}</td></tr>
