@@ -62,6 +62,7 @@ def test_completion_warns_with_scanner_findings_and_bill_first_keeps_project_act
         ]
     work_total = sum(f.amount for f in findings if f.category == "unbilled")
     material_total = sum(f.amount for f in findings if f.category == "materials")
+    expected_total = work_total + material_total
     assert work_total > 0 and material_total > 0
 
     response = seeded_client.post(
@@ -73,6 +74,7 @@ def test_completion_warns_with_scanner_findings_and_bill_first_keeps_project_act
     assert "Projekt ima še neobračunane postavke:" in body
     assert f"Delo</span>" in body and f"{work_total:,.0f} €" in body
     assert f"Material</span>" in body and f"{material_total:,.0f} €" in body
+    assert f"Skupaj neobračunano: {expected_total:,.0f} €".replace(",", ".") in body
     assert "Najprej obračunaj" in body
     assert "Vseeno zaključi" in body
     assert "Prekliči" in body
@@ -87,6 +89,7 @@ def test_completion_warns_with_scanner_findings_and_bill_first_keeps_project_act
     assert "This project still has unbilled items:" in english_warning
     assert "Work</span>" in english_warning and f"{work_total:,.0f} €" in english_warning
     assert "Materials</span>" in english_warning and f"{material_total:,.0f} €" in english_warning
+    assert f"Total unbilled: {expected_total:,.0f} €" in english_warning
     assert "Bill first" in english_warning
     assert "Complete anyway" in english_warning
     assert "Cancel" in english_warning
@@ -147,3 +150,26 @@ def test_english_scanner_uses_english_summary_fragments(seeded_client):
     assert "Unbilled total (full scan)" in body
     assert "skupaj približno" not in body
     assert "Neobračunano skupaj (celotno skeniranje)" not in body
+
+
+def test_project_delete_requires_named_confirmation_screen(seeded_client):
+    _, project = _company_and_project(seeded_client)
+    first_response = seeded_client.post(
+        f"/dashboard/projects/{project['id']}/delete", data={},
+    )
+    assert first_response.status_code == 200
+    body = first_response.get_data(as_text=True)
+    assert f"Delete “{project['name']}”?" in body
+    assert f"<strong>{project['name']}</strong>" in body
+    assert "window.confirm" not in body and "onsubmit=\"return confirm" not in body
+    assert _stored_status(seeded_client, project["id"]) == "active"
+
+    deleted = seeded_client.post(
+        f"/dashboard/projects/{project['id']}/delete",
+        data={"confirmed": "yes"},
+    )
+    assert deleted.status_code == 302
+    with seeded_client.application.app_context():
+        assert get_db().execute(
+            "SELECT id FROM projects WHERE id=?", (project["id"],)
+        ).fetchone() is None

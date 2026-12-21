@@ -12,17 +12,17 @@ def _company_id(client):
 
 
 def test_scanner_has_separate_action_queues_and_project_links(seeded_client):
-    response = seeded_client.get("/analysis/")
+    response = seeded_client.get("/analysis/?lang=sl")
     assert response.status_code == 200
     body = response.get_data(as_text=True)
     assert "Dejanska izguba" in body
     assert "Neobračunano" in body
     assert "Nezaračunano" not in body
-    assert "Tveganja" in body
+    assert "Kazalniki tveganja" in body
     assert "Ukrepi so razdeljeni po vrsti vpliva" in body
     assert "550 €" in body
     assert "2.965 €" in body
-    assert "Tveganja <span class=\"action-count\">16</span>" in body
+    assert "Kazalniki tveganja <span class=\"action-count\">16</span>" in body
 
     company_id = _company_id(seeded_client)
     with seeded_client.application.app_context():
@@ -38,7 +38,7 @@ def test_action_status_persists_and_completed_item_moves_to_history(seeded_clien
         findings = run_scan(get_db(), company_id)
     finding = next(f for f in findings if f.impact == "unbilled" and f.project_id)
 
-    before = seeded_client.get("/analysis/").get_data(as_text=True)
+    before = seeded_client.get("/analysis/?lang=sl").get_data(as_text=True)
     assert f'id="action-{finding.id}"' in before
     response = seeded_client.post(
         f"/analysis/actions/{finding.id}", data={"status": "completed"},

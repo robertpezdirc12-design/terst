@@ -66,8 +66,7 @@
   </form>
   {% if project %}
   <form method="post" action="{{ url_for('dashboard.project_delete', pid=project.id) }}"
-        style="display:inline;margin-left:10px"
-        onsubmit="return confirm('{{ t('proj.confirm_delete') }}')">
+        style="display:inline;margin-left:10px">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <button class="btn danger" type="submit">{{ t('proj.delete') }}</button>
   </form>
@@ -87,6 +86,7 @@
       {% endif %}
     {% endfor %}
   </ul>
+  <p class="unbilled-dialog-total"><strong>{{ t('proj.unbilled.total', amount=unbilled_total|fmt_number(0)) }}</strong></p>
   <p id="unbilled-dialog-caution">{{ t('proj.unbilled.caution') }}</p>
   <div class="unbilled-dialog-actions">
     <a class="btn" href="{{ url_for('dashboard.project_detail', pid=project.id) }}#invoices">{{ t('proj.unbilled.bill_first') }}</a>
