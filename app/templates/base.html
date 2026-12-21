@@ -27,6 +27,8 @@
          href="{{ url_for('documents.index') }}"><span class="nav-ico">☐</span>{{ t('nav.documents') }}</a>
       <a class="nav-item {% if request.path.startswith('/reports') %}active{% endif %}"
          href="{{ url_for('reports.index') }}"><span class="nav-ico">◫</span>{{ t('nav.reports') }}</a>
+      <a class="nav-item {% if request.path.startswith('/dashboard/pomoc') %}active{% endif %}"
+         href="{{ url_for('dashboard.help_page') }}"><span class="nav-ico">?</span>{{ t('nav.help') }}</a>
       <a class="nav-item {% if request.path.startswith('/billing') %}active{% endif %}"
          href="{{ url_for('billing.index') }}"><span class="nav-ico">◈</span>{{ t('nav.billing') }}</a>
       <a class="nav-item {% if request.path.startswith('/settings') %}active{% endif %}"
@@ -100,6 +102,7 @@
       {% block content %}{% endblock %}
     </div>
     <footer class="site-footer">
+      {% if current_user %}<a href="{{ url_for('dashboard.help_page') }}">{{ t('nav.help') }}</a>{% endif %}
       <a href="{{ url_for('main.capabilities') }}">{{ t('landing.capabilities') }}</a>
       <a href="{{ url_for('main.terms') }}">{{ t('legal.terms') }}</a>
       <a href="{{ url_for('main.privacy') }}">{{ t('legal.privacy') }}</a>

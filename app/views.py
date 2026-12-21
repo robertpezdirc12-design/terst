@@ -258,6 +258,12 @@ def index():
 
 # ---------------------------------------------------------------- dashboard
 
+@dashboard_bp.route("/pomoc")
+@login_required
+def help_page():
+    return render_template("help.html")
+
+
 @dashboard_bp.route("/")
 @login_required
 def index():

@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}{{ t('help.title') }} — {{ t('app.name') }}{% endblock %}
+{% block pagetitle %}{{ t('help.title') }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ t('help.title') }}</h1>
+    <p>{{ t('help.intro') }}</p>
+  </div>
+</div>
+
+<section class="help-section card" id="numbers" aria-labelledby="help-numbers-title">
+  <h2 id="help-numbers-title">{{ t('help.numbers.title') }}</h2>
+  <ul class="help-list">
+    {% for key in ['loss', 'unbilled', 'risk', 'today', 'followups'] %}
+    <li>{{ t('help.number.' + key) }}</li>
+    {% endfor %}
+  </ul>
+</section>
+
+<section class="help-section card mt" aria-labelledby="help-steps-title">
+  <h2 id="help-steps-title">{{ t('help.steps.title') }}</h2>
+  <ol class="help-list">
+    {% for key in ['one', 'two', 'three', 'four'] %}
+    <li>{{ t('help.step.' + key) }}</li>
+    {% endfor %}
+  </ol>
+</section>
+
+<section class="help-section card mt" aria-labelledby="help-actions-title">
+  <h2 id="help-actions-title">{{ t('help.actions.title') }}</h2>
+  <ul class="help-list">
+    {% for key in ['open', 'completed', 'skipped', 'reopen', 'email'] %}
+    <li>{{ t('help.action.' + key) }}</li>
+    {% endfor %}
+  </ul>
+</section>
+
+<section class="help-section card mt" aria-labelledby="help-faq-title">
+  <h2 id="help-faq-title">{{ t('help.faq.title') }}</h2>
+  <dl class="help-faq">
+    {% for key in ['totals', 'completion', 'cold', 'overdue', 'email', 'demo'] %}
+    <div class="help-faq-item">
+      <dt>{{ t('help.faq.' + key + '.q') }}</dt>
+      <dd>{{ t('help.faq.' + key + '.a') }}</dd>
+    </div>
+    {% endfor %}
+  </dl>
+</section>
+{% endblock %}
