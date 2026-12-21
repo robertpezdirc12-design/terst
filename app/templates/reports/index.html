@@ -5,7 +5,7 @@
 <div class="page-head">
   <div><h1>◫ {{ t('rep.title') }}</h1><p>{{ t('rep.sub') }}</p></div>
   <div class="page-actions">
-    <a class="btn" href="{{ url_for('reports.export', what='summary') }}">⬇ {{ t('rep.export_summary') }}</a>
+    <a class="btn" href="{{ url_for('reports.export', what='summary', start=start_month, end=end_month) }}">⬇ {{ t('rep.export_summary') }}</a>
     <a class="btn" href="{{ url_for('reports.export', what='projects') }}">⬇ {{ t('rep.export_projects') }}</a>
     <a class="btn primary" href="{{ url_for('analysis.export') }}">⬇ {{ t('rep.export_findings') }}</a>
   </div>
@@ -32,7 +32,7 @@
     <div class="value" style="font-size:22px">{{ s.costs|fmt_number(0) }} €</div></div>
   <div class="kpi {{ 'good' if s.profit > 0 else 'bad' }}"><div class="label">{{ t('dash.gross_profit') }}</div>
     <div class="value" style="font-size:22px">{{ s.profit|fmt_number(0) }} €</div>
-    <div class="delta">{{ (s.margin * 100)|fmt_number(1) }}%</div></div>
+    <div class="delta">{{ (s.margin * 100)|fmt_number(1) }}{% if g.lang == 'sl' %} %{% else %}%{% endif %}</div></div>
   <div class="kpi bad"><div class="label">{{ t('rep.actual_loss') }}</div>
     <div class="value" style="font-size:22px">{{ s.actual_loss|fmt_number(0) }} €</div></div>
   <div class="kpi warn"><div class="label">{{ t('rep.unbilled') }}</div>
@@ -58,7 +58,7 @@
         <td class="num">{{ r.cost|fmt_number(0) }} €</td>
         <td class="num">
           <span class="badge {{ 'success' if r.margin >= 0.15 else 'warning' if r.margin >= 0 else 'critical' }}">
-            {{ (r.margin * 100)|fmt_number(1) }}%</span>
+            {{ (r.margin * 100)|fmt_number(1) }}{% if g.lang == 'sl' %} %{% else %}%{% endif %}</span>
         </td>
       </tr>
       {% else %}
@@ -70,7 +70,7 @@
   <div class="card">
     <div class="card-title">{{ t('rep.breakdown') }}</div>
     {{ charts.stacked_costs(breakdown.labor, breakdown.materials, breakdown.expenses,
-        labels=[t('dash.labor_cost'), t('dash.material_cost'), t('dash.other_costs')]) }}
+        labels=[t('dash.labor_cost'), t('dash.material_cost'), t('dash.other_costs')], locale=g.lang) }}
     <div class="card-title mt">{{ t('rep.trend') }}</div>
     <p class="faint">{{ t('rep.date_basis') }}</p>
     <table>

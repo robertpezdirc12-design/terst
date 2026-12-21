@@ -2,7 +2,7 @@
 from markupsafe import Markup, escape
 
 
-def line_chart(values, labels, width=720, height=260, color="#2dd4bf"):
+def line_chart(values, labels, width=720, height=260, color="#2dd4bf", locale="en"):
     """Area line chart. values: list of floats, labels: list of str."""
     if not values:
         return Markup(f'<svg width="{width}" height="{height}"></svg>')
@@ -32,7 +32,7 @@ def line_chart(values, labels, width=720, height=260, color="#2dd4bf"):
         grid.append(f'<line x1="{pad_l}" y1="{gy:.1f}" x2="{width-pad_r}" y2="{gy:.1f}" '
                     f'stroke="#1e293b" stroke-width="1"/>')
         grid.append(f'<text x="{pad_l-8}" y="{gy+4:.1f}" fill="#64748b" font-size="11" '
-                    f'text-anchor="end">{_fmt(v)}</text>')
+                    f'text-anchor="end">{_fmt(v, locale)}</text>')
 
     # x labels (thin out if many)
     xl = []
@@ -64,7 +64,7 @@ def line_chart(values, labels, width=720, height=260, color="#2dd4bf"):
 </svg>""")
 
 
-def donut(value_pct, label, color="#22c55e", size=120, sub=""):
+def donut(value_pct, label, color="#22c55e", size=120, sub="", locale="en"):
     """Circular gauge."""
     value_pct = max(0, min(100, value_pct))
     r = 44
@@ -79,7 +79,7 @@ def donut(value_pct, label, color="#22c55e", size=120, sub=""):
           stroke-linecap="round" stroke-dasharray="{dash:.1f} {c-dash:.1f}"
           transform="rotate(-90 60 60)"/>
   <text x="60" y="57" text-anchor="middle" fill="#e2e8f0" font-size="20"
-        font-weight="700">{value_pct:.0f}%</text>
+        font-weight="700">{value_pct:.0f} {' %' if locale == 'sl' else '%'}</text>
   <text x="60" y="76" text-anchor="middle" fill="#94a3b8" font-size="10">{label}</text>
   {f'<text x="60" y="92" text-anchor="middle" fill="#64748b" font-size="9">{sub}</text>' if sub else ''}
 </svg>""")
@@ -111,7 +111,7 @@ def bar_chart(rows, width=720, height=240, color="#38bdf8"):
                   f'xmlns="http://www.w3.org/2000/svg" role="img">{"".join(parts)}</svg>')
 
 
-def stacked_costs(labor, materials, expenses, width=720, labels=None):
+def stacked_costs(labor, materials, expenses, width=720, labels=None, locale="en"):
     """Simple stacked horizontal bar for cost breakdown."""
     total = labor + materials + expenses
     if total <= 0:
@@ -126,23 +126,31 @@ def stacked_costs(labor, materials, expenses, width=720, labels=None):
         label = escape(lab)
         bars.append(
             f'<div style="width:{pct:.2f}%;background:{col}" '
-            f'title="{label}: {val:,.2f} €"></div>'
+            f'title="{label}: {_fmt_number(val, 2, locale)} €"></div>'
         )
+        percent_suffix = " %" if locale == "sl" else "%"
         legend.append(
             f'<span class="legend-item"><i style="background:{col}"></i>'
-            f'{label} {val:,.2f} € ({pct:.1f}%)</span>'
+            f'{label} {_fmt_number(val, 2, locale)} € ({_fmt_number(pct, 1, locale)}{percent_suffix})</span>'
         )
         x += pct
     return Markup(f'<div class="stacked"> {"".join(bars)} </div>'
                   f'<div class="stacked-legend">{"".join(legend)}</div>')
 
 
-def _fmt(v):
-    if abs(v) >= 1_000_000:
-        return f"{v/1_000_000:.1f}M"
-    if abs(v) >= 1_000:
-        return f"{v/1_000:.1f}k"
-    return f"{v:.0f}"
+def _fmt_number(value, decimals, locale="en"):
+    rendered = f"{value:,.{decimals}f}"
+    if locale == "sl":
+        return rendered.replace(",", "\0").replace(".", ",").replace("\0", ".")
+    return rendered
+
+
+def _fmt(v, locale="en"):
+    suffixes = ((" mio.", 1_000_000), (" tis.", 1_000)) if locale == "sl" else (("M", 1_000_000), ("k", 1_000))
+    for suffix, divisor in suffixes:
+        if abs(v) >= divisor:
+            return _fmt_number(v / divisor, 1, locale) + suffix
+    return _fmt_number(v, 0, locale)
 
 
 def _esc(s):

@@ -8,7 +8,7 @@
     <p>
       <span class="badge {{ project['status'] }}">{{ t('proj.status.' + project['status']) }}</span>
       <span class="badge info">{{ t('proj.type.' + project['type']) }}</span>
-      {% if project['client'] %}<span class="muted">· {{ project['client'] }}</span>{% endif %}
+      {% if project['client'] %}<span class="muted">· {{ t('proj.client.various') if project['client'] == 'Various' else project['client'] }}</span>{% endif %}
     </p>
   </div>
   <div class="page-actions">
@@ -35,7 +35,7 @@
   <div class="kpi {{ 'good' if calc.profit > 0 else 'bad' }}">
     <div class="label">{{ t('proj.margin') }}</div>
     <div class="value" style="font-size:22px">
-      {% if calc.margin is not none %}{{ (calc.margin * 100)|fmt_number(1) }}%{% else %}—{% endif %}
+      {% if calc.margin is not none %}{{ (calc.margin * 100)|fmt_number(1) }}{% if g.lang == 'sl' %} %{% else %}%{% endif %}{% else %}—{% endif %}
     </div>
     <div class="delta">{% if project['status'] == 'active' %}{{ t('proj.running_margin_note') }} · {% endif %}{{ t('proj.profit') }} {{ calc.profit|fmt_number(0) }} €</div>
   </div>
@@ -78,15 +78,15 @@
       <td class="muted">{{ w.date|fmt_date }}</td>
       <td>{{ w.description }}</td>
       <td class="muted">{{ w.worker }}</td>
-      <td class="num">{{ w.hours }}</td>
-      <td class="num">{{ w.hourly_rate }} €</td>
+      <td class="num">{{ w.hours|fmt_number(1) }}</td>
+      <td class="num">{{ w.hourly_rate|fmt_number(2) }} €</td>
       <td>{{ t('common.yes') if w.billable else t('common.no') }}</td>
       <td><span class="badge {{ 'success' if w.invoiced else 'critical' }}">
         {{ t('proj.invoiced_flag') if w.invoiced else '✗' }}</span></td>
       <td class="right">
         <a class="btn sm" href="{{ url_for('dashboard.entry_edit', table='work_entries', eid=w.id) }}" aria-label="{{ t('proj.edit_entry') }}">✎</a>
         <form method="post" action="{{ url_for('dashboard.entry_delete', table='work_entries', eid=w.id) }}"
-              style="display:inline" onsubmit="return confirm({{ t('proj.confirm_delete', item=w.description)|tojson }})">
+              style="display:inline">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <button class="btn sm danger" type="submit">✕</button>
         </form>
@@ -106,7 +106,7 @@
       <label class="field"><span>{{ t('proj.date') }}</span>
         <input type="date" name="date" value="{{ entry_draft.get('values', {}).get('date', today) if entry_draft.get('kind') == 'work' else today }}" required></label>
       <label class="field"><span>{{ t('proj.hours') }}</span>
-        <input type="number" step="0.5" min="0.1" name="hours" value="{{ entry_draft.get('values', {}).get('hours','') if entry_draft.get('kind') == 'work' else '' }}" required></label>
+        <input type="number" step="0.5" min="0.5" name="hours" value="{{ entry_draft.get('values', {}).get('hours','') if entry_draft.get('kind') == 'work' else '' }}" required></label>
       <label class="field"><span>{{ t('proj.worker') }}</span>
         <input type="text" name="worker" value="{{ entry_draft.get('values', {}).get('worker','') if entry_draft.get('kind') == 'work' else '' }}"></label>
       <label class="field"><span>{{ t('proj.rate') }}</span>
@@ -131,14 +131,14 @@
     {% for m in materials %}
     <tr>
       <td class="muted">{{ m.date|fmt_date }}</td><td>{{ m.name }}</td>
-      <td class="num">{{ m.quantity }}</td><td class="num">{{ m.unit_cost }} €</td>
+      <td class="num">{{ m.quantity|fmt_number(1) }}</td><td class="num">{{ m.unit_cost|fmt_number(2) }} €</td>
       <td class="num"><strong>{{ (m.quantity * m.unit_cost)|fmt_number(2) }} €</strong></td>
       <td><span class="badge {{ 'success' if m.invoiced else 'critical' }}">
         {{ t('proj.invoiced_flag') if m.invoiced else '✗' }}</span></td>
       <td class="right">
         <a class="btn sm" href="{{ url_for('dashboard.entry_edit', table='materials', eid=m.id) }}" aria-label="{{ t('proj.edit_entry') }}">✎</a>
         <form method="post" action="{{ url_for('dashboard.entry_delete', table='materials', eid=m.id) }}"
-              style="display:inline" onsubmit="return confirm({{ t('proj.confirm_delete', item=m.name)|tojson }})">
+              style="display:inline">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <button class="btn sm danger" type="submit">✕</button>
         </form>
@@ -185,7 +185,7 @@
         <td class="right">
           <a class="btn sm" href="{{ url_for('dashboard.entry_edit', table='expenses', eid=e.id) }}" aria-label="{{ t('proj.edit_entry') }}">✎</a>
           <form method="post" action="{{ url_for('dashboard.entry_delete', table='expenses', eid=e.id) }}"
-                style="display:inline" onsubmit="return confirm({{ t('proj.confirm_delete', item=e.description or e.category)|tojson }})">
+                style="display:inline">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <button class="btn sm danger" type="submit">✕</button>
           </form>
@@ -233,7 +233,7 @@
         <td class="right">
           <a class="btn sm" href="{{ url_for('dashboard.entry_edit', table='invoices', eid=i.id) }}" aria-label="{{ t('proj.edit_entry') }}">✎</a>
           <form method="post" action="{{ url_for('dashboard.entry_delete', table='invoices', eid=i.id) }}"
-                style="display:inline" onsubmit="return confirm({{ t('proj.confirm_delete', item=i.number)|tojson }})">
+                style="display:inline">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <button class="btn sm danger" type="submit">✕</button>
           </form>

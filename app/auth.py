@@ -153,7 +153,7 @@ def forgot_password():
         else:
             # Keep the response generic to avoid disclosing account existence.
             flash(g.t("auth.reset_sent"), "success")
-    return render_template("auth/forgot_password.html")
+    return render_template("auth/forgot_password.html", email=(request.form.get("email", "") if request.method == "POST" else ""))
 
 
 @bp.route("/reset-password/<token>", methods=("GET", "POST"))

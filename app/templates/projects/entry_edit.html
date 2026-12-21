@@ -16,7 +16,7 @@
         <label class="field"><span>{{ t('proj.date') }}</span>
           <input type="date" name="date" required value="{{ values.get('date', entry.date) }}"></label>
         <label class="field"><span>{{ t('proj.hours') }}</span>
-          <input type="number" name="hours" min="0.1" step="0.1" required value="{{ values.get('hours', entry.hours) }}"></label>
+          <input type="number" name="hours" min="0.5" step="0.5" required value="{{ values.get('hours', entry.hours) }}"></label>
         <label class="field"><span>{{ t('proj.worker') }}</span>
           <input name="worker" value="{{ values.get('worker', entry.worker) }}"></label>
         <label class="field"><span>{{ t('proj.rate') }}</span>

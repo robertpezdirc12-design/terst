@@ -18,7 +18,7 @@
     <div class="value">{{ actual_loss|fmt_number(0) }} €</div></div>
   <div class="kpi warn"><div class="label">{{ t('an.unbilled_potential') }}</div>
     <div class="value">{{ unbilled_potential|fmt_number(0) }} €</div></div>
-  <div class="kpi"><div class="label">{{ t('an.risk_indicators') }}</div>
+  <div class="kpi"><div class="label">{{ t('an.risk_indicators', count=risk_count) }}</div>
     <div class="value">{{ risk_count }}</div></div>
   <div class="kpi"><div class="label">{{ t('an.severity.critical') }}</div>
     <div class="value" style="color:var(--red)">{{ crit }}</div></div>

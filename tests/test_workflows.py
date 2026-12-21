@@ -84,7 +84,7 @@ def test_analysis_page_and_export(seeded_client):
     assert r.status_code == 200
     assert "text/csv" in r.headers["Content-Type"]
     body = r.get_data(as_text=True)
-    assert "severity" in body
+    assert "Severity" in body or "Resnost" in body
     assert "unbilled" in body or "overrun" in body
 
 
@@ -208,6 +208,9 @@ def test_report_exports(seeded_client):
         assert r.status_code == 200
         assert "text/csv" in r.headers["Content-Type"]
         assert len(r.get_data()) > 20
+    ranged = seeded_client.get("/reports/export/summary?start=2026-03&end=2026-04")
+    assert ranged.status_code == 200
+    assert "2026-03..2026-04" in ranged.get_data(as_text=True)
 
 
 def test_reports_page(seeded_client):
@@ -318,8 +321,15 @@ def test_entry_edit_and_named_confirmed_delete(seeded_client):
         row = get_db().execute("SELECT description, hours FROM work_entries WHERE id=?", (eid,)).fetchone()
         assert row["description"] == updated and row["hours"] == 2
     detail = seeded_client.get(f"/dashboard/projects/{pid}")
-    assert f"Delete \\u201c{updated}\\u201d?" in detail.get_data(as_text=True)
-    deleted = seeded_client.post(f"/dashboard/entries/work_entries/{eid}/delete", data={}, follow_redirects=True)
+    assert updated in detail.get_data(as_text=True)
+    confirm = seeded_client.post(f"/dashboard/entries/work_entries/{eid}/delete", data={})
+    assert confirm.status_code == 200
+    assert "Delete “Updated test record”?" in confirm.get_data(as_text=True)
+    assert "Updated test record" in confirm.get_data(as_text=True)
+    with seeded_client.application.app_context():
+        assert get_db().execute("SELECT id FROM work_entries WHERE id=?", (eid,)).fetchone() is not None
+    deleted = seeded_client.post(f"/dashboard/entries/work_entries/{eid}/delete",
+                                 data={"confirmed": "yes"}, follow_redirects=True)
     assert deleted.status_code == 200
     with seeded_client.application.app_context():
         assert get_db().execute("SELECT id FROM work_entries WHERE id=?", (eid,)).fetchone() is None
@@ -358,6 +368,9 @@ def test_project_filters_and_search_empty_message(seeded_client):
     assert "Boiler maintenance contract" in text
     assert "Kitchen renovation" not in text
     assert "Not final" in text
+    typed = seeded_client.get("/dashboard/projects?type=maintenance")
+    assert "Boiler maintenance contract" in typed.get_data(as_text=True)
+    assert "Kitchen renovation" not in typed.get_data(as_text=True)
     response = seeded_client.get("/dashboard/projects?q=definitely-no-project-match")
     assert "No results for this search." in response.get_data(as_text=True)
 

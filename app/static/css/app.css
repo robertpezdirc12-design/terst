@@ -196,6 +196,15 @@ input[type=date], select, textarea {
   padding: 9px 12px; font-size: 14px; font-family: inherit;
 }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); }
+ .project-toolbar input[type=search] { width: 100%; background: var(--bg-soft); color: var(--text); border: 1px solid var(--border); border-radius: 9px; padding: 9px 12px; font-size: 14px; font-family: inherit; }
+.kpi-help { color: var(--accent-2); cursor: help; border: 1px solid var(--border); border-radius: 50%; display:inline-grid; place-items:center; width:17px; height:17px; font-size:11px; }
+.project-table { table-layout: fixed; }
+.project-table th, .project-table td { padding-left: 8px; padding-right: 8px; }
+.project-table th:nth-child(1) { width: 18%; }
+.project-table th:nth-child(2) { width: 13%; }
+.project-table th:nth-child(3), .project-table th:nth-child(4) { width: 12%; }
+.project-table th:nth-child(n+5) { width: 11%; }
+.project-table td { overflow-wrap: anywhere; }
 .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0 14px; }
 .check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); margin-bottom: 10px; }
 .check input { width: auto; }
@@ -327,6 +336,18 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 .tl li:last-child { border-bottom: none; }
 
 /* ---------- responsive ---------- */
+@media (min-width: 861px) and (max-width: 1100px) {
+  .project-table { font-size: 12px; }
+  .project-table th:nth-child(2), .project-table td:nth-child(2) { display: none; }
+  .project-table th:nth-child(1) { width: 22%; }
+  .project-table th:nth-child(3), .project-table th:nth-child(4) { width: 14%; }
+  .project-table th:nth-child(n+5) { width: 12%; }
+  .project-table th, .project-table td { padding: 8px 5px; }
+  .project-toolbar { gap: 7px; }
+  .project-toolbar > input[type=search] { flex: 1 1 150px; min-width: 120px; }
+  .project-toolbar label.field { flex: 1 1 125px; min-width: 0; margin-bottom: 0; }
+  .project-toolbar .btn { padding: 8px 10px; }
+}
 @media (max-width: 1100px) {
   .grid-2 { grid-template-columns: 1fr; }
   .grid-kpi, .grid-4 { grid-template-columns: repeat(2, 1fr); }

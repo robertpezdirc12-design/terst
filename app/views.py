@@ -7,6 +7,7 @@ import os
 import re
 import tempfile
 from datetime import date, datetime
+from zoneinfo import ZoneInfo
 import uuid
 
 from flask import (Blueprint, current_app, flash, g, redirect, render_template,
@@ -246,6 +247,9 @@ def projects_list():
     projects = all_projects(db, company["id"])
     q = (request.args.get("q") or "").strip().lower()
     status_filter = request.args.get("status", "")
+    type_filter = request.args.get("type", "")
+    if type_filter not in {"construction", "installation", "maintenance", "agency", "service"}:
+        type_filter = ""
     if status_filter not in {"active", "completed", "cancelled"}:
         status_filter = ""
     sort = request.args.get("sort", "date_desc")
@@ -259,6 +263,8 @@ def projects_list():
                     or q in p["status"].lower()]
     if status_filter:
         projects = [p for p in projects if p["status"] == status_filter]
+    if type_filter:
+        projects = [p for p in projects if p["type"] == type_filter]
     if sort == "date_asc":
         projects.sort(key=lambda p: p["start_date"] or p["created_at"] or "")
     elif sort == "margin_low":
@@ -272,7 +278,7 @@ def projects_list():
         projects.sort(key=lambda p: p["start_date"] or p["created_at"] or "", reverse=True)
     return render_template("projects/list.html", projects=projects,
                            company=company, q=q, sort=sort,
-                           status_filter=status_filter)
+                           status_filter=status_filter, type_filter=type_filter)
 
 
 @dashboard_bp.route("/projects/new", methods=("GET", "POST"))
@@ -602,6 +608,11 @@ def entry_delete(table, eid):
         label = row["description"] or row["category"]
     else:
         label = row["number"]
+    if request.form.get("confirmed") != "yes":
+        return render_template(
+            "projects/entry_delete_confirm.html", item=label, table=table,
+            eid=eid, pid=row["project_id"], company=company,
+        )
     db.execute(f"DELETE FROM {table} WHERE id=?", (eid,))
     db.commit()
     flash(t("proj.entry_deleted", item=label), "success")
@@ -625,7 +636,7 @@ def index():
     sev = request.args.get("severity")
     if sev in ("critical", "warning", "info"):
         findings = [f for f in all_f if f.severity == sev]
-    scanned_at = datetime.now().strftime(
+    scanned_at = datetime.now(ZoneInfo("Europe/Ljubljana")).strftime(
         "%d.%m.%Y %H:%M" if g.lang == "sl" else "%Y-%m-%d %H:%M"
     )
     return render_template(
@@ -643,12 +654,17 @@ def export():
     findings = run_scan(db, company["id"])
     out = io.StringIO()
     w = csv.writer(out)
-    w.writerow(["id", "severity", "category", "project", "title", "amount_eur",
-                "calculation"])
+    w.writerow([g.t("csv.id"), g.t("csv.severity"), g.t("csv.category"),
+                g.t("csv.project"), g.t("csv.title"), g.t("csv.amount_eur"),
+                g.t("csv.calculation")])
     for f in findings:
         calc = g.t(f.calc_key, **f.calc_params)
-        w.writerow([f.id, f.severity, f.category, f.project_name,
-                    g.t(f.title_key), f"{f.amount:.2f}", calc])
+        if g.lang == "sl":
+            calc = re.sub(r"(?<![\w])(-?\d[\d,]*(?:\.\d+)?)(?![\w])",
+                          lambda m: m.group(1).replace(",", "\0").replace(".", ",").replace("\0", "."), calc)
+        amount = f"{f.amount:.2f}" if g.lang != "sl" else f"{f.amount:.2f}".replace(".", ",")
+        w.writerow([f.id, g.t("an.severity." + f.severity), g.t("an.category." + f.category),
+                    f.project_name, g.t(f.title_key), amount, calc])
     out.seek(0)
     return send_file(
         io.BytesIO(out.read().encode("utf-8-sig")),
@@ -1068,10 +1084,28 @@ def export(what):
             rows.append([p["name"], p["client"], p["type"], p["status"],
                          f"{p['quoted_amount']:.2f}", f"{p['calc_total_cost']:.2f}",
                          f"{p['calc_invoiced']:.2f}", f"{p['calc_profit']:.2f}",
-                         f"{(p['calc_margin'] or 0)*100:.1f}"])
+                         (f"{(p['calc_margin'] or 0)*100:.1f}" if p["status"] == "completed" else "")])
         return _csv_response(rows, "projects.csv")
     if what == "summary":
+        monthly_all = _monthly_financials(db, company["id"])
+        valid_months = {m["ym"] for m in monthly_all}
+        start_month = request.args.get("start", "").strip()
+        end_month = request.args.get("end", "").strip()
+        start_month = start_month if start_month in valid_months else ""
+        end_month = end_month if end_month in valid_months else ""
+        if start_month and end_month and start_month > end_month:
+            start_month, end_month = end_month, start_month
+        period = [m for m in monthly_all
+                  if (not start_month or m["ym"] >= start_month)
+                  and (not end_month or m["ym"] <= end_month)]
+        s = dict(s)
+        s["revenue"] = sum(m["revenue"] for m in period)
+        s["costs"] = sum(m["cost"] for m in period)
+        s["profit"] = sum(m["profit"] for m in period)
+        s["margin"] = s["profit"] / s["revenue"] if s["revenue"] else 0
+        period_label = f"{start_month or 'all'}..{end_month or 'all'}"
         rows = [["metric", "value_or_note"],
+                ["period_months", period_label],
                 ["revenue", f"{s['revenue']:.2f}"],
                 ["costs", f"{s['costs']:.2f}"],
                 ["gross_profit", f"{s['profit']:.2f}"],
@@ -1079,7 +1113,7 @@ def export(what):
                 ["detected_leakage", "not additive; see separate impact buckets"],
                 ["actual_loss_completed_projects", f"{s['actual_loss']:.2f}"],
                 ["unbilled_potential", f"{s['unbilled_potential']:.2f}"],
-                ["risk_indicators_not_additive", str(s['risk_count'])],
+                [g.t("csv.risk_only"), str(s['risk_count'])],
                 ["projects", str(s['project_count'])]]
         return _csv_response(rows, "summary.csv")
     return "Unknown report", 404
