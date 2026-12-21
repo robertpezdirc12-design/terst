@@ -225,6 +225,15 @@ def index():
     company = current_company()
     s = summary(db, company["id"])
     projects = s["projects"]
+    action_states = _sync_scanner_actions(db, company["id"], s["findings"])
+    open_unbilled = [
+        f for f in s["findings"]
+        if f.impact == "unbilled"
+        and action_states.get(f.id, {}).get("status", "open") == "open"
+    ]
+    billing_today_total = sum(f.amount for f in open_unbilled)
+    billing_today_count = len(open_unbilled)
+    billing_today_minutes = sum(action_states[f.id]["minutes"] for f in open_unbilled)
 
     trend = _monthly_financials(db, company["id"])
     trend_range = f"{trend[0]['ym']} — {trend[-1]['ym']}" if trend else ""
@@ -235,6 +244,9 @@ def index():
     return render_template(
         "dashboard.html", s=s, trend=trend, trend_range=trend_range,
         margin_rows=margin_rows, company=company,
+        billing_today_total=billing_today_total,
+        billing_today_count=billing_today_count,
+        billing_today_minutes=billing_today_minutes,
     )
 
 
@@ -646,6 +658,33 @@ def _scanner_action(finding):
             "title": translate("sl")(finding.title_key)}
 
 
+def _sync_scanner_actions(db, company_id, findings):
+    """Refresh finding snapshots while preserving each tenant's saved status."""
+    states = {}
+    for finding in findings:
+        action = _scanner_action(finding)
+        db.execute(
+            """INSERT INTO scanner_actions
+               (company_id, finding_id, status, title, impact, amount, project_name,
+                action_label, estimated_minutes)
+               VALUES (?, ?, 'open', ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(company_id, finding_id) DO UPDATE SET
+                 title=excluded.title, impact=excluded.impact, amount=excluded.amount,
+                 project_name=excluded.project_name, action_label=excluded.action_label,
+                 estimated_minutes=excluded.estimated_minutes""",
+            (company_id, finding.id, action["title"], finding.impact,
+             finding.amount, finding.project_name, action["label"], action["minutes"]),
+        )
+        states[finding.id] = action
+    db.commit()
+    for row in db.execute(
+        "SELECT finding_id, status FROM scanner_actions WHERE company_id=?",
+        (company_id,),
+    ).fetchall():
+        states.setdefault(row["finding_id"], {})["status"] = row["status"]
+    return states
+
+
 @analysis_bp.route("/actions/<path:finding_id>", methods=("POST",))
 @login_required
 def update_action(finding_id):
@@ -686,30 +725,15 @@ def index():
     actual_loss = sum(f.amount for f in all_f if f.impact == "actual_loss")
     unbilled_potential = sum(f.amount for f in all_f if f.impact == "unbilled")
     risk_count = sum(1 for f in all_f if f.impact == "risk")
-    # Store the latest finding snapshot beside its status.  Re-scans refresh
-    # descriptive data but deliberately preserve open/completed/skipped state.
-    states = {}
-    for finding in all_f:
-        action = _scanner_action(finding)
-        db.execute(
-            """INSERT INTO scanner_actions
-               (company_id, finding_id, status, title, impact, amount, project_name,
-                action_label, estimated_minutes)
-               VALUES (?, ?, 'open', ?, ?, ?, ?, ?, ?)
-               ON CONFLICT(company_id, finding_id) DO UPDATE SET
-                 title=excluded.title, impact=excluded.impact, amount=excluded.amount,
-                 project_name=excluded.project_name, action_label=excluded.action_label,
-                 estimated_minutes=excluded.estimated_minutes""",
-            (company["id"], finding.id, action["title"], finding.impact,
-             finding.amount, finding.project_name, action["label"], action["minutes"]),
-        )
-        states[finding.id] = action
-    db.commit()
-    for row in db.execute(
-        "SELECT finding_id, status FROM scanner_actions WHERE company_id=?",
-        (company["id"],),
-    ).fetchall():
-        states.setdefault(row["finding_id"], {})["status"] = row["status"]
+    states = _sync_scanner_actions(db, company["id"], all_f)
+    open_unbilled = [
+        f for f in all_f
+        if f.impact == "unbilled"
+        and states.get(f.id, {}).get("status", "open") == "open"
+    ]
+    billing_today_total = sum(f.amount for f in open_unbilled)
+    billing_today_count = len(open_unbilled)
+    billing_today_minutes = sum(states[f.id]["minutes"] for f in open_unbilled)
     current_by_id = {f.id: f for f in all_f}
     queues = {}
     for impact in ("actual_loss", "unbilled", "risk"):
@@ -744,6 +768,9 @@ def index():
         risk_count=risk_count, scanned_at=scanned_at,
         severity=sev or "", company=company, action_queues=queues,
         action_history=history, action_states=states,
+        billing_today_total=billing_today_total,
+        billing_today_count=billing_today_count,
+        billing_today_minutes=billing_today_minutes,
     )
 
 @analysis_bp.route("/export")
