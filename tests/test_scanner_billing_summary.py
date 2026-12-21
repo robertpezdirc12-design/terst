@@ -17,7 +17,7 @@ def test_today_billing_card_tracks_open_unbilled_actions_and_reopen(seeded_clien
         findings = run_scan(get_db(), company_id)
     target = next(f for f in findings if f.impact == "unbilled" and f.amount == 480)
 
-    scanner = seeded_client.get("/analysis/")
+    scanner = seeded_client.get("/analysis/?lang=sl")
     body = scanner.get_data(as_text=True)
     assert "Za obračun danes" in body
     assert "2.965 €" in body
