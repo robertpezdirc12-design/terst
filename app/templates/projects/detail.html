@@ -8,6 +8,9 @@
     <p>
       <span class="badge {{ project['status'] }}">{{ t('proj.status.' + project['status']) }}</span>
       <span class="badge info">{{ t('proj.type.' + project['type']) }}</span>
+      {% if project['status'] == 'active' and unbilled_total > 0 %}
+      <a class="badge warning project-unbilled-link" href="#invoices">{{ t('proj.unbilled.label', amount=unbilled_total|fmt_number(0)) }}</a>
+      {% endif %}
       {% if project['client'] %}<span class="muted">· {{ t('proj.client.various') if project['client'] == 'Various' else project['client'] }}</span>{% endif %}
     </p>
   </div>

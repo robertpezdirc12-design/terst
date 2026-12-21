@@ -322,6 +322,23 @@ def project_new():
     return render_template("projects/form.html", project=None, company=company)
 
 
+def _project_findings(db, company_id, project_id):
+    """Return this project's existing scanner findings without changing any totals."""
+    return [f for f in run_scan(db, company_id) if f.project_id == project_id]
+
+
+def _unbilled_breakdown(findings):
+    amounts = {"work": 0.0, "materials": 0.0, "other": 0.0}
+    for finding in findings:
+        if finding.impact != "unbilled":
+            continue
+        category = "work" if finding.category == "unbilled" else (
+            "materials" if finding.category == "materials" else "other"
+        )
+        amounts[category] += finding.amount
+    return amounts, sum(amounts.values())
+
+
 @dashboard_bp.route("/projects/<int:pid>")
 @login_required
 def project_detail(pid):
@@ -348,12 +365,14 @@ def project_detail(pid):
     invoices = db.execute(
         "SELECT * FROM invoices WHERE project_id = ? ORDER BY date", (pid,)
     ).fetchall()
-    findings = [f for f in run_scan(db, company["id"]) if f.project_id == pid]
+    findings = _project_findings(db, company["id"], pid)
+    _, unbilled_total = _unbilled_breakdown(findings)
     entry_draft = session.pop(f"entry_draft_{pid}", {})
     return render_template(
         "projects/detail.html", project=project, calc=calc, work=work,
         materials=materials, expenses=expenses, invoices=invoices,
-        findings=findings, company=company, today=date.today().isoformat(),
+        findings=findings, unbilled_total=unbilled_total,
+        company=company, today=date.today().isoformat(),
         entry_draft=entry_draft,
     )
 
@@ -369,9 +388,25 @@ def project_edit(pid):
     ).fetchone()
     if project is None:
         return render_template("error.html", code=404, message=t("common.not_found")), 404
+
+    form_values = {}
+    show_unbilled_warning = False
+    unbilled_findings = _project_findings(db, company["id"], pid)
+    unbilled_breakdown, unbilled_total = _unbilled_breakdown(unbilled_findings)
     if request.method == "POST":
+        form_values = request.form.to_dict()
         try:
             values = _project_form_values(request.form, project)
+            is_new_completion = project["status"] != "completed" and values[3] == "completed"
+            confirmed = request.form.get("confirm_unbilled_completion") == "1"
+            if is_new_completion and unbilled_total > 0 and not confirmed:
+                show_unbilled_warning = True
+                return render_template(
+                    "projects/form.html", project=project, company=company,
+                    form_values=form_values, unbilled_breakdown=unbilled_breakdown,
+                    unbilled_total=unbilled_total,
+                    show_unbilled_warning=show_unbilled_warning,
+                )
             db.execute(
                 """UPDATE projects SET name=?, client=?, type=?, status=?,
                    quoted_amount=?, estimated_hours=?, estimated_material_cost=?,
@@ -383,7 +418,12 @@ def project_edit(pid):
             return redirect(url_for("dashboard.project_detail", pid=pid))
         except ValueError as exc:
             flash(str(exc), "error")
-    return render_template("projects/form.html", project=project, company=company)
+    return render_template(
+        "projects/form.html", project=project, company=company,
+        form_values=form_values, unbilled_breakdown=unbilled_breakdown,
+        unbilled_total=unbilled_total,
+        show_unbilled_warning=show_unbilled_warning,
+    )
 
 
 def _entry(kind, table, pid, fields):

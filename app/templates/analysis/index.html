@@ -17,10 +17,14 @@
   <div>
     <div class="card-title" id="billing-today-title">{{ t('billing.today.title') }}</div>
     <div class="billing-today-total">{{ billing_today_total|fmt_sl_number(0) }} €</div>
+    {% if billing_today_minutes >= 60 %}
+      {% set duration = (billing_today_minutes // 60)|string ~ ' h' %}
+      {% if billing_today_minutes % 60 %}{% set duration = duration ~ ' ' ~ (billing_today_minutes % 60)|string ~ ' min' %}{% endif %}
+    {% else %}
+      {% set duration = billing_today_minutes|string ~ ' min' %}
+    {% endif %}
     <p class="billing-today-count">{{ t('billing.today.open_actions', count=billing_today_count) }},
-      skupaj približno
-      {% if billing_today_minutes >= 60 %}{{ billing_today_minutes // 60 }} h{% if billing_today_minutes % 60 %} {{ billing_today_minutes % 60 }} min{% endif %}
-      {% else %}{{ billing_today_minutes }} min{% endif %}</p>
+      {{ t('billing.today.approx_duration', duration=duration) }}</p>
     <p class="faint">{{ t('billing.today.explanation') }}</p>
   </div>
 </section>
@@ -28,7 +32,7 @@
 <div class="grid grid-3">
   <div class="kpi bad"><div class="label">{{ t('an.actual_loss') }}</div>
     <div class="value">{{ actual_loss|fmt_sl_number(0) }} €</div></div>
-  <div class="kpi warn"><div class="label">Neobračunano skupaj (celotno skeniranje)</div>
+  <div class="kpi warn"><div class="label">{{ t('an.unbilled_potential') }}</div>
     <div class="value">{{ unbilled_potential|fmt_sl_number(0) }} €</div></div>
   <div class="kpi"><div class="label">{{ t('an.risk_indicators', count=risk_count) }}</div>
     <div class="value">{{ risk_count }}</div></div>
