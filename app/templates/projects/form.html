@@ -55,6 +55,14 @@
       </label>
     </div>
     <div class="form-row">
+      <label class="field"><span>{{ t('proj.offer_date') }}</span>
+        <input type="date" name="offer_date" value="{{ values.get('offer_date', project['offer_date'] if project and project['offer_date'] else (project['start_date'] if project and project['start_date'] else today|default(''))) }}">
+      </label>
+      <label class="field"><span>{{ t('proj.last_activity') }}</span>
+        <input type="date" name="last_activity_date" value="{{ values.get('last_activity_date', project['last_activity_date'] if project and project['last_activity_date'] else '') }}">
+      </label>
+    </div>
+    <div class="form-row">
       <label class="field"><span>{{ t('proj.start') }}</span>
         <input type="date" name="start_date" value="{{ values.get('start_date', project['start_date'] if project and project['start_date'] else '') }}">
       </label>

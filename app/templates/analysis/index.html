@@ -16,7 +16,7 @@
 <section class="card billing-today mt" aria-labelledby="billing-today-title">
   <div>
     <div class="card-title" id="billing-today-title">{{ t('billing.today.title') }}</div>
-    <div class="billing-today-total">{{ billing_today_total|fmt_sl_number(0) }} €</div>
+    <div class="billing-today-total">{{ billing_today_total|fmt_number(0) }} €</div>
     {% if billing_today_minutes >= 60 %}
       {% set duration = (billing_today_minutes // 60)|string ~ ' h' %}
       {% if billing_today_minutes % 60 %}{% set duration = duration ~ ' ' ~ (billing_today_minutes % 60)|string ~ ' min' %}{% endif %}
@@ -31,9 +31,9 @@
 
 <div class="grid grid-3">
   <div class="kpi bad"><div class="label">{{ t('an.actual_loss') }}</div>
-    <div class="value">{{ actual_loss|fmt_sl_number(0) }} €</div></div>
+    <div class="value">{{ actual_loss|fmt_number(0) }} €</div></div>
   <div class="kpi warn"><div class="label">{{ t('an.unbilled_potential') }}</div>
-    <div class="value">{{ unbilled_potential|fmt_sl_number(0) }} €</div></div>
+    <div class="value">{{ unbilled_potential|fmt_number(0) }} €</div></div>
   <div class="kpi"><div class="label">{{ t('an.risk_indicators', count=risk_count) }}</div>
     <div class="value">{{ risk_count }}</div></div>
   <div class="kpi"><div class="label">{{ t('an.severity.critical') }}</div>
@@ -74,6 +74,30 @@
     </section>
     {% endfor %}
   </div>
+  <div class="action-queues special-queues">
+    {% for kind, group in [('overdue', special_open.overdue), ('cold', special_open.cold)] %}
+    {% set impact = 'overdue_invoice' if kind == 'overdue' else 'cold_quote' %}
+    <section class="action-queue special-queue" id="queue-{{ kind }}" aria-label="{{ t('an.special.' + kind + '.title') }}">
+      <h2>{{ t('an.special.' + kind + '.title') }} <span class="action-count">{{ group|length }}</span></h2>
+      <p class="faint">{{ t('an.special.' + kind + '.explanation') }}</p>
+      <div class="special-total">{{ t('an.special.' + kind + '.total', amount=special_totals[kind]|fmt_number(0)) }}</div>
+      {% for item in group %}
+      <article class="action-item" id="action-{{ item.id }}">
+        <div class="action-item-copy"><strong>{{ item.project_name }}</strong>
+          <span class="action-meta">{{ item.note }} · {{ item.label }}</span>
+        </div>
+        <div class="action-amount">{{ item.amount|fmt_number(0) }} €</div>
+        <a class="btn sm action-link" href="{{ item.target }}">{{ t('an.action.open') }}</a>
+        <form method="post" action="{{ url_for('analysis.update_action', finding_id=item.id) }}" class="action-buttons">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button class="btn sm primary" name="status" value="completed" type="submit">{{ t('an.action.completed') }}</button>
+          <button class="btn sm" name="status" value="skipped" type="submit">{{ t('an.action.skip') }}</button>
+        </form>
+      </article>
+      {% else %}<p class="faint">{{ t('an.actions.empty') }}</p>{% endfor %}
+    </section>
+    {% endfor %}
+  </div>
 </section>
 
 {% if action_history %}
@@ -84,12 +108,12 @@
     <div><strong>{{ item.title }}</strong>
       {% if item.project_name %}<span class="faint"> · {{ item.project_name }}</span>{% endif %}
       <div class="action-meta">{{ item.action_label }} · {{ item.estimated_minutes }} min</div>
-      <div class="action-meta">{{ t('an.queue.' + item.impact) }} · {% if item.impact == 'risk' %}{{ t('an.action.finding_amount') }}: {% endif %}{{ item.amount|fmt_number(0) }} €</div>
+      <div class="action-meta">{{ t('an.special.' + item.special.kind + '.title') if item.special else t('an.queue.' + item.impact) }} · {% if item.impact == 'risk' %}{{ t('an.action.finding_amount') }}: {% endif %}{{ item.amount|fmt_number(0) }} €</div>
     </div>
     <span class="badge {{ 'success' if item.status == 'completed' else 'warning' }}">{{ t('an.action.status.' + item.status) }}</span>
     <form method="post" action="{{ url_for('analysis.update_action', finding_id=item.finding_id) }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      {% if item.finding %}<button class="btn sm" name="status" value="open" type="submit">{{ t('an.action.reopen') }}</button>{% else %}<span class="faint">{{ t('an.action.inactive') }}</span>{% endif %}
+      {% if item.finding or item.special %}<button class="btn sm" name="status" value="open" type="submit">{{ t('an.action.reopen') }}</button>{% else %}<span class="faint">{{ t('an.action.inactive') }}</span>{% endif %}
     </form>
   </div>
   {% endfor %}

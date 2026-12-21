@@ -70,7 +70,7 @@ def create_app(test_config=None):
             return value
 
     def localize_text_numbers(value):
-        if getattr(g, "lang", "en") != "sl" or value is None:
+        if value is None:
             return value
         import re
         pattern = re.compile(r"(?<![\w])(-?\d[\d,]*(?:\.\d+)?)(?![\w])")
@@ -79,7 +79,9 @@ def create_app(test_config=None):
             token = match.group(1)
             decimals = len(token.rsplit(".", 1)[1]) if "." in token else 0
             try:
-                return local_number(float(token.replace(",", "")), decimals)
+                number = float(token.replace(",", ""))
+                return (local_number(number, decimals) if getattr(g, "lang", "en") == "sl"
+                        else f"{number:,.{decimals}f}")
             except (TypeError, ValueError, OverflowError):
                 return token
 

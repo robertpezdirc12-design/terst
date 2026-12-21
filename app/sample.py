@@ -39,6 +39,10 @@ SAMPLE_PROJECTS = [
      2400, 20, 350, _d(2026, 5, 5), _d(2026, 5, 30)),
     ("Drain clearing round 2", "Various", "service", "completed",
      1200, 15, 150, _d(2026, 6, 1), _d(2026, 6, 20)),
+    ("Offer follow-up — warehouse lighting", "Logis d.o.o.", "installation", "active",
+     1450, 0, 0, _d(2026, 10, 1), None),
+    ("Offer follow-up — office refresh", "Studio Sever", "service", "active",
+     2200, 0, 0, _d(2026, 9, 15), None),
 ]
 
 # work entries: (project idx, description, date, hours, worker, rate, billable, invoiced)
@@ -220,6 +224,8 @@ def load_sample(db, company_id, reset=False):
             (company_id, name, client, ptype, status, quoted, ehrs, emat, start, end),
         )
         pids.append(cur.fetchone()["id"])
+    for pi in (10, 11):
+        db.execute("UPDATE projects SET offer_date=start_date, last_activity_date=start_date WHERE id=?", (pids[pi],))
 
     for (pi, desc, dt, hrs, worker, rate, billable, invoiced) in SAMPLE_WORK:
         db.execute(
@@ -244,10 +250,11 @@ def load_sample(db, company_id, reset=False):
         )
 
     for (pi, num, amt, dt, st) in SAMPLE_INVOICES:
+        due = (date.fromisoformat(dt) + timedelta(days=30)).isoformat()
         db.execute(
-            """INSERT INTO invoices (project_id, number, amount, date, status)
-               VALUES (?,?,?,?,?)""",
-            (pids[pi], num, amt, dt, st),
+            """INSERT INTO invoices (project_id, number, amount, date, due_date, status)
+               VALUES (?,?,?,?,?,?)""",
+            (pids[pi], num, amt, dt, due, st),
         )
 
     db.execute("UPDATE companies SET sample_data=1 WHERE id=?", (company_id,))

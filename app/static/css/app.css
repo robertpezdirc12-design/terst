@@ -430,3 +430,14 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
   .history-row { grid-template-columns: minmax(0, 1fr); }
   .history-row > .badge { justify-self: start; }
 }
+
+/* Separate operational queues are not included in scanner financial KPIs. */
+.special-queues { margin-top: 16px; }
+.special-total { font-size: 1.35rem; font-weight: 750; margin: 8px 0 12px; }
+.special-queue { min-width: 0; }
+.special-queue .action-item { min-width: 0; }
+.special-queue .action-item-copy { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 700px) {
+  .special-queues { grid-template-columns: minmax(0, 1fr); }
+  .special-queue, .special-queue .action-item { width: 100%; }
+}
