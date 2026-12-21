@@ -17,10 +17,14 @@
   <div>
     <div class="card-title" id="billing-today-title">{{ t('billing.today.title') }}</div>
     <div class="billing-today-total">{{ billing_today_total|fmt_sl_number(0) }} €</div>
+    {% if billing_today_minutes >= 60 %}
+      {% set duration = (billing_today_minutes // 60)|string ~ ' h' %}
+      {% if billing_today_minutes % 60 %}{% set duration = duration ~ ' ' ~ (billing_today_minutes % 60)|string ~ ' min' %}{% endif %}
+    {% else %}
+      {% set duration = billing_today_minutes|string ~ ' min' %}
+    {% endif %}
     <p class="billing-today-count">{{ t('billing.today.open_actions', count=billing_today_count) }},
-      skupaj približno
-      {% if billing_today_minutes >= 60 %}{{ billing_today_minutes // 60 }} h{% if billing_today_minutes % 60 %} {{ billing_today_minutes % 60 }} min{% endif %}
-      {% else %}{{ billing_today_minutes }} min{% endif %}</p>
+      {{ t('billing.today.approx_duration', duration=duration) }}</p>
     <p class="faint">{{ t('billing.today.explanation') }}</p>
   </div>
 </section>
@@ -28,7 +32,7 @@
 <div class="grid grid-3">
   <div class="kpi bad"><div class="label">{{ t('an.actual_loss') }}</div>
     <div class="value">{{ actual_loss|fmt_sl_number(0) }} €</div></div>
-  <div class="kpi warn"><div class="label">Neobračunano skupaj (celotno skeniranje)</div>
+  <div class="kpi warn"><div class="label">{{ t('an.unbilled_potential') }}</div>
     <div class="value">{{ unbilled_potential|fmt_sl_number(0) }} €</div></div>
   <div class="kpi"><div class="label">{{ t('an.risk_indicators', count=risk_count) }}</div>
     <div class="value">{{ risk_count }}</div></div>
@@ -43,10 +47,11 @@
 <p class="faint" style="margin-top:6px">⚠ {{ t('an.estimate_note') }}</p>
 
 <section class="action-center mt" aria-labelledby="action-center-title">
-  <div class="card-title" id="action-center-title">Današnji ukrepi</div>
-  <p class="faint">Ukrepi so razdeljeni po vrsti vpliva; kazalniki tveganja niso vključeni v denarne zneske.</p>
+  <div class="card-title" id="action-center-title">{{ t('an.actions.today') }}</div>
+  <p class="faint">{{ t('an.actions.scope_note') }}</p>
   <div class="action-queues">
-    {% for impact, heading in [('actual_loss', 'Dejanska izguba'), ('unbilled', 'Neobračunano'), ('risk', 'Tveganja')] %}
+    {% for impact in ['actual_loss', 'unbilled', 'risk'] %}
+    {% set heading = t('an.queue.' + impact) %}
     <section class="action-queue" id="queue-{{ impact }}" aria-label="{{ heading }}">
       <h2>{{ heading }} <span class="action-count">{{ action_queues[impact]|length }}</span></h2>
       {% for item in action_queues[impact] %}
@@ -55,17 +60,17 @@
         <div class="action-item-copy">
           <strong>{{ item.title }}</strong>
           {% if f.project_name %}<span class="faint">{{ f.project_name }}</span>{% endif %}
-          <span class="action-meta">Odprto · {{ item.label }} · {{ item.minutes }} min</span>
+          <span class="action-meta">{{ t('an.action.status.' + item.status) }} · {{ item.label }} · {{ item.minutes }} min</span>
         </div>
-        {% if f.amount > 0 %}<div class="action-amount">{% if impact == 'risk' %}Znesek ugotovitve: {% endif %}{{ f.amount|fmt_sl_number(0) }} €</div>{% endif %}
-        <a class="btn sm action-link" href="{{ item.target }}">Odpri</a>
+        {% if f.amount > 0 %}<div class="action-amount">{% if impact == 'risk' %}{{ t('an.action.finding_amount') }}: {% endif %}{{ f.amount|fmt_number(0) }} €</div>{% endif %}
+        <a class="btn sm action-link" href="{{ item.target }}">{{ t('an.action.open') }}</a>
         <form method="post" action="{{ url_for('analysis.update_action', finding_id=f.id) }}" class="action-buttons">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <button class="btn sm primary" name="status" value="completed" type="submit">Opravljeno</button>
-          <button class="btn sm" name="status" value="skipped" type="submit">Preskoči</button>
+          <button class="btn sm primary" name="status" value="completed" type="submit">{{ t('an.action.completed') }}</button>
+          <button class="btn sm" name="status" value="skipped" type="submit">{{ t('an.action.skip') }}</button>
         </form>
       </article>
-      {% else %}<p class="faint">V tej vrsti trenutno ni odprtih ukrepov.</p>{% endfor %}
+      {% else %}<p class="faint">{{ t('an.actions.empty') }}</p>{% endfor %}
     </section>
     {% endfor %}
   </div>
@@ -73,18 +78,18 @@
 
 {% if action_history %}
 <section class="card action-history mt" aria-labelledby="action-history-title">
-  <div class="card-title" id="action-history-title">Zgodovina ukrepov</div>
+  <div class="card-title" id="action-history-title">{{ t('an.actions.history') }}</div>
   {% for item in action_history %}
   <div class="history-row" id="action-{{ item.finding_id }}">
     <div><strong>{{ item.title }}</strong>
       {% if item.project_name %}<span class="faint"> · {{ item.project_name }}</span>{% endif %}
       <div class="action-meta">{{ item.action_label }} · {{ item.estimated_minutes }} min</div>
-      <div class="action-meta">{{ 'Neobračunano' if item.impact == 'unbilled' else 'Dejanska izguba' if item.impact == 'actual_loss' else 'Tveganje' }} · {% if item.impact == 'risk' %}znesek ugotovitve: {% endif %}{{ item.amount|fmt_sl_number(0) }} €</div>
+      <div class="action-meta">{{ t('an.queue.' + item.impact) }} · {% if item.impact == 'risk' %}{{ t('an.action.finding_amount') }}: {% endif %}{{ item.amount|fmt_number(0) }} €</div>
     </div>
-    <span class="badge {{ 'success' if item.status == 'completed' else 'warning' }}">{{ 'Opravljeno' if item.status == 'completed' else 'Preskočeno' }}</span>
+    <span class="badge {{ 'success' if item.status == 'completed' else 'warning' }}">{{ t('an.action.status.' + item.status) }}</span>
     <form method="post" action="{{ url_for('analysis.update_action', finding_id=item.finding_id) }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      {% if item.finding %}<button class="btn sm" name="status" value="open" type="submit">Vrni med odprte</button>{% else %}<span class="faint">Najdba trenutno ni aktivna</span>{% endif %}
+      {% if item.finding %}<button class="btn sm" name="status" value="open" type="submit">{{ t('an.action.reopen') }}</button>{% else %}<span class="faint">{{ t('an.action.inactive') }}</span>{% endif %}
     </form>
   </div>
   {% endfor %}
@@ -124,14 +129,14 @@
       <div class="calc-box">∑ {{ t(f.calc_key, **f.calc_params)|fmt_text_numbers }}</div>
       <div class="rec-box"><strong>{{ t('an.recommendation') }}</strong>{{ t(f.rec_key) }}</div>
       <div class="finding-action">
-        <div><strong>Predlagani ukrep:</strong> {{ action_states[f.id].label }}
-          <span class="action-meta">· {{ action_states[f.id].minutes }} min · {{ 'Odprto' if action_states[f.id].status == 'open' else 'Opravljeno' if action_states[f.id].status == 'completed' else 'Preskočeno' }}</span></div>
-        <a class="btn sm" href="{{ action_states[f.id].target }}">Odpri povezani del</a>
+        <div><strong>{{ t('an.action.suggested') }}:</strong> {{ action_states[f.id].label }}
+          <span class="action-meta">· {{ action_states[f.id].minutes }} min · {{ t('an.action.status.' + action_states[f.id].status) }}</span></div>
+        <a class="btn sm" href="{{ action_states[f.id].target }}">{{ t('an.action.open_related') }}</a>
         <form method="post" action="{{ url_for('analysis.update_action', finding_id=f.id) }}" class="action-buttons">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          {% if action_states[f.id].status != 'completed' %}<button class="btn sm primary" name="status" value="completed" type="submit">Opravljeno</button>{% endif %}
-          {% if action_states[f.id].status != 'skipped' %}<button class="btn sm" name="status" value="skipped" type="submit">Preskoči</button>{% endif %}
-          {% if action_states[f.id].status != 'open' %}<button class="btn sm" name="status" value="open" type="submit">Vrni med odprte</button>{% endif %}
+          {% if action_states[f.id].status != 'completed' %}<button class="btn sm primary" name="status" value="completed" type="submit">{{ t('an.action.completed') }}</button>{% endif %}
+          {% if action_states[f.id].status != 'skipped' %}<button class="btn sm" name="status" value="skipped" type="submit">{{ t('an.action.skip') }}</button>{% endif %}
+          {% if action_states[f.id].status != 'open' %}<button class="btn sm" name="status" value="open" type="submit">{{ t('an.action.reopen') }}</button>{% endif %}
         </form>
       </div>
       <div class="card-title" style="margin-top:16px">{{ t('an.evidence') }}</div>

@@ -24,7 +24,7 @@ def test_action_status_redirects_back_to_its_queue(seeded_client):
 
 
 def test_scanner_labels_full_scan_total_and_stacks_queues_at_tablet_width(seeded_client):
-    body = seeded_client.get("/analysis/").get_data(as_text=True)
+    body = seeded_client.get("/analysis/?lang=sl").get_data(as_text=True)
     assert "Neobračunano skupaj (celotno skeniranje)" in body
     assert 'id="queue-actual_loss"' in body
     assert 'id="queue-unbilled"' in body

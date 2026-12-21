@@ -16,7 +16,7 @@ from flask import (Blueprint, current_app, flash, g, redirect, render_template,
 from .auth import admin_required, login_required
 from .db import get_db
 from .engine import all_projects, project_costs, run_scan, summary
-from .i18n import translate
+from .i18n import SL, translate
 
 main_bp = Blueprint("main", __name__)
 dashboard_bp = Blueprint("dashboard", __name__)
@@ -322,6 +322,23 @@ def project_new():
     return render_template("projects/form.html", project=None, company=company)
 
 
+def _project_findings(db, company_id, project_id):
+    """Return this project's existing scanner findings without changing any totals."""
+    return [f for f in run_scan(db, company_id) if f.project_id == project_id]
+
+
+def _unbilled_breakdown(findings):
+    amounts = {"work": 0.0, "materials": 0.0, "other": 0.0}
+    for finding in findings:
+        if finding.impact != "unbilled":
+            continue
+        category = "work" if finding.category == "unbilled" else (
+            "materials" if finding.category == "materials" else "other"
+        )
+        amounts[category] += finding.amount
+    return amounts, sum(amounts.values())
+
+
 @dashboard_bp.route("/projects/<int:pid>")
 @login_required
 def project_detail(pid):
@@ -348,12 +365,14 @@ def project_detail(pid):
     invoices = db.execute(
         "SELECT * FROM invoices WHERE project_id = ? ORDER BY date", (pid,)
     ).fetchall()
-    findings = [f for f in run_scan(db, company["id"]) if f.project_id == pid]
+    findings = _project_findings(db, company["id"], pid)
+    _, unbilled_total = _unbilled_breakdown(findings)
     entry_draft = session.pop(f"entry_draft_{pid}", {})
     return render_template(
         "projects/detail.html", project=project, calc=calc, work=work,
         materials=materials, expenses=expenses, invoices=invoices,
-        findings=findings, company=company, today=date.today().isoformat(),
+        findings=findings, unbilled_total=unbilled_total,
+        company=company, today=date.today().isoformat(),
         entry_draft=entry_draft,
     )
 
@@ -369,9 +388,25 @@ def project_edit(pid):
     ).fetchone()
     if project is None:
         return render_template("error.html", code=404, message=t("common.not_found")), 404
+
+    form_values = {}
+    show_unbilled_warning = False
+    unbilled_findings = _project_findings(db, company["id"], pid)
+    unbilled_breakdown, unbilled_total = _unbilled_breakdown(unbilled_findings)
     if request.method == "POST":
+        form_values = request.form.to_dict()
         try:
             values = _project_form_values(request.form, project)
+            is_new_completion = project["status"] != "completed" and values[3] == "completed"
+            confirmed = request.form.get("confirm_unbilled_completion") == "1"
+            if is_new_completion and unbilled_total > 0 and not confirmed:
+                show_unbilled_warning = True
+                return render_template(
+                    "projects/form.html", project=project, company=company,
+                    form_values=form_values, unbilled_breakdown=unbilled_breakdown,
+                    unbilled_total=unbilled_total,
+                    show_unbilled_warning=show_unbilled_warning,
+                )
             db.execute(
                 """UPDATE projects SET name=?, client=?, type=?, status=?,
                    quoted_amount=?, estimated_hours=?, estimated_material_cost=?,
@@ -383,7 +418,12 @@ def project_edit(pid):
             return redirect(url_for("dashboard.project_detail", pid=pid))
         except ValueError as exc:
             flash(str(exc), "error")
-    return render_template("projects/form.html", project=project, company=company)
+    return render_template(
+        "projects/form.html", project=project, company=company,
+        form_values=form_values, unbilled_breakdown=unbilled_breakdown,
+        unbilled_total=unbilled_total,
+        show_unbilled_warning=show_unbilled_warning,
+    )
 
 
 def _entry(kind, table, pid, fields):
@@ -514,10 +554,22 @@ def project_add_entry(pid):
 def project_delete(pid):
     db = get_db()
     company = current_company()
+    project = db.execute(
+        "SELECT id, name FROM projects WHERE id=? AND company_id=?",
+        (pid, company["id"]),
+    ).fetchone()
+    if project is None:
+        flash(t("common.not_found"), "error")
+        return redirect(url_for("dashboard.projects_list"))
+    if request.form.get("confirmed") != "yes":
+        return render_template(
+            "projects/project_delete_confirm.html", project=project,
+            company=company,
+        )
     db.execute("DELETE FROM projects WHERE id = ? AND company_id = ?",
                (pid, company["id"]))
     db.commit()
-    flash("Project deleted.", "success")
+    flash(t("proj.deleted"), "success")
     return redirect(url_for("dashboard.projects_list"))
 
 
@@ -638,24 +690,47 @@ def _scanner_action(finding):
     """Phase-one guidance; this metadata never changes scanner calculations."""
     if finding.impact == "unbilled":
         if finding.category == "materials":
-            label, minutes, section = "Dodaj material na račun", 5, "materials"
+            label_key, minutes, section = "an.action.label.bill_materials", 5, "materials"
         else:
-            label, minutes, section = "Dodaj ure na račun", 5, "invoices"
+            label_key, minutes, section = "an.action.label.bill_hours", 5, "invoices"
     elif finding.impact == "actual_loss":
-        label, minutes, section = "Preveri stroške projekta", 15, "expenses"
+        label_key, minutes, section = "an.action.label.check_costs", 15, "expenses"
     elif finding.category == "trend":
-        label, minutes, section = "Preglej trend marže", 15, "project-findings"
+        label_key, minutes, section = "an.action.label.review_margin", 15, "project-findings"
     elif finding.project_id:
-        label, minutes, section = "Preveri projektne podatke", 15, "project-findings"
+        label_key, minutes, section = "an.action.label.check_project", 15, "project-findings"
     else:
-        label, minutes, section = "Preglej opozorilo", 5, "project-findings"
+        label_key, minutes, section = "an.action.label.review_warning", 5, "project-findings"
 
     if finding.project_id:
         target = url_for("dashboard.project_detail", pid=finding.project_id) + "#" + section
     else:
         target = url_for("analysis.index") + "#f-" + finding.id
-    return {"label": label, "minutes": minutes, "target": target,
-            "title": translate("sl")(finding.title_key)}
+    label = translate("sl")(label_key)
+    return {"label": label, "label_key": label_key, "minutes": minutes,
+            "target": target, "title": translate("sl")(finding.title_key)}
+
+
+def _localized_scanner_title(title):
+    """Translate stored Slovenian finding titles in old action-history rows."""
+    if g.lang != "en":
+        return title
+    title_key = next((key for key, value in SL.items()
+                      if key.startswith("f.") and key.endswith(".t") and value == title), None)
+    return g.t(title_key) if title_key else g.t("an.actions.previous_finding")
+
+
+def _localized_stored_action_label(label):
+    keys = {
+        "Dodaj material na račun": "an.action.label.bill_materials",
+        "Dodaj ure na račun": "an.action.label.bill_hours",
+        "Preveri stroške projekta": "an.action.label.check_costs",
+        "Preglej trend marže": "an.action.label.review_margin",
+        "Preveri projektne podatke": "an.action.label.check_project",
+        "Preglej opozorilo": "an.action.label.review_warning",
+    }
+    key = keys.get(label)
+    return g.t(key) if key else g.t("an.action.suggested") if g.lang == "en" else label
 
 
 def _sync_scanner_actions(db, company_id, findings):
@@ -726,6 +801,9 @@ def index():
     unbilled_potential = sum(f.amount for f in all_f if f.impact == "unbilled")
     risk_count = sum(1 for f in all_f if f.impact == "risk")
     states = _sync_scanner_actions(db, company["id"], all_f)
+    for finding in all_f:
+        states[finding.id]["title"] = t(finding.title_key)
+        states[finding.id]["label"] = t(states[finding.id]["label_key"])
     open_unbilled = [
         f for f in all_f
         if f.impact == "unbilled"
@@ -752,8 +830,14 @@ def index():
            ORDER BY updated_at DESC, id DESC""",
         (company["id"],),
     ).fetchall()
-    history = [{**dict(row), "finding": current_by_id.get(row["finding_id"])}
-               for row in history_rows]
+    history = []
+    for row in history_rows:
+        item = dict(row)
+        item["finding"] = current_by_id.get(item["finding_id"])
+        item["title"] = (t(item["finding"].title_key) if item["finding"]
+                         else _localized_scanner_title(item["title"]))
+        item["action_label"] = _localized_stored_action_label(item["action_label"])
+        history.append(item)
 
     findings = all_f
     sev = request.args.get("severity")

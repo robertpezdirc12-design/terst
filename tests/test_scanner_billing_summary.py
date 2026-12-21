@@ -27,7 +27,7 @@ def test_today_billing_card_tracks_open_unbilled_actions_and_reopen(seeded_clien
     assert "Nezaračunano" not in body
     assert "Dejanska izguba zaključenih projektov" in body
     assert "550 €" in body
-    assert "Tveganja <span class=\"action-count\">16</span>" in body
+    assert "Kazalniki tveganja <span class=\"action-count\">16</span>" in body
 
     completed = seeded_client.post(
         f"/analysis/actions/{target.id}", data={"status": "completed"},
@@ -74,12 +74,12 @@ def test_action_history_includes_category_amount_and_risk_amount_stays_separate(
     with seeded_client.application.app_context():
         findings = run_scan(get_db(), company_id)
     risk = next(f for f in findings if f.impact == "risk" and f.amount > 0)
-    seeded_client.get("/analysis/")
+    seeded_client.get("/analysis/?lang=sl")
     response = seeded_client.post(
-        f"/analysis/actions/{risk.id}", data={"status": "skipped"},
+        f"/analysis/actions/{risk.id}?lang=sl", data={"status": "skipped"},
         follow_redirects=True,
     )
     body = response.get_data(as_text=True)
-    assert "Tveganje · znesek ugotovitve:" in body
+    assert "Kazalniki tveganja · Znesek ugotovitve:" in body
     assert f"{risk.amount:,.0f} €" in body or f"{risk.amount:,.0f}".replace(",", ".") in body
     assert "2.965 €" in body

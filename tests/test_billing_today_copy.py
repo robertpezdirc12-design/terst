@@ -30,6 +30,6 @@ def test_billing_today_amounts_and_queue_counts_remain_unchanged(seeded_client):
 
     assert "550 €" in scanner
     assert "2.965 €" in scanner
-    assert 'Tveganja <span class="action-count">16</span>' in scanner
+    assert 'Kazalniki tveganja <span class="action-count">16</span>' in scanner
     assert "2.965 €" in dashboard
     assert "11 odprtih ukrepov" in dashboard

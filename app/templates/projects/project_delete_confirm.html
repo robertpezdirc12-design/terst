@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}{{ t('proj.delete') }}{% endblock %}
+{% block pagetitle %}{{ t('proj.delete') }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>{{ t('proj.delete') }}</h1></div></div>
+<div class="card delete-confirm" role="alertdialog" aria-labelledby="delete-title">
+  <h2 id="delete-title">{{ t('proj.confirm_delete', item=project.name) }}</h2>
+  <p><strong>{{ project.name }}</strong></p>
+  <form method="post" action="{{ url_for('dashboard.project_delete', pid=project.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="confirmed" value="yes">
+    <button class="btn danger" type="submit">{{ t('proj.delete') }}</button>
+    <a class="btn" href="{{ url_for('dashboard.project_edit', pid=project.id) }}">{{ t('common.cancel') }}</a>
+  </form>
+</div>
+{% endblock %}
