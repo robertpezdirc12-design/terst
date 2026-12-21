@@ -51,13 +51,13 @@
         <div class="card-title">{{ t('landing.demo_summary') }}</div>
         <div class="faint">{{ t('an.actual_loss') }}: <strong>{{ demo.actual_loss|fmt_number(0) }} €</strong></div>
         <div class="faint">{{ t('an.unbilled_potential') }}: <strong>{{ demo.unbilled|fmt_number(0) }} €</strong></div>
-        <div class="faint">{{ t('an.risk_indicators') }}: {{ demo.risk_count }}</div>
+        <div class="faint">{{ t('an.risk_indicators', count=demo.risk_count) }}</div>
         <div class="faint">{{ t('landing.demo_note') }}</div>
         <div class="faint">{{ t('an.findings') }}: {{ demo.n }} · {{ t('an.severity.critical') }}: {{ demo.crit }}</div>
         {% if demo.top %}
         <div class="calc-box" style="margin-bottom:0">
           <b>{{ t(demo.top.title_key) }}</b> · {{ demo.top.project_name }}<br>
-          ∑ {{ t(demo.top.calc_key, **demo.top.calc_params) }}
+          ∑ {{ t(demo.top.calc_key, **demo.top.calc_params)|fmt_text_numbers }}
         </div>
         {% endif %}
         <p class="faint" style="margin:10px 0 0">{{ t('an.estimate_note') }}</p>

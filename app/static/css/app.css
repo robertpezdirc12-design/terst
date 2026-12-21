@@ -205,6 +205,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 .project-table th:nth-child(3), .project-table th:nth-child(4) { width: 12%; }
 .project-table th:nth-child(n+5) { width: 11%; }
 .project-table td { overflow-wrap: anywhere; }
+.project-table .badge { white-space: nowrap; }
 .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0 14px; }
 .check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); margin-bottom: 10px; }
 .check input { width: auto; }
@@ -339,9 +340,11 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 @media (min-width: 861px) and (max-width: 1100px) {
   .project-table { font-size: 12px; }
   .project-table th:nth-child(2), .project-table td:nth-child(2) { display: none; }
-  .project-table th:nth-child(1) { width: 22%; }
-  .project-table th:nth-child(3), .project-table th:nth-child(4) { width: 14%; }
+  .project-table th:nth-child(1) { width: 20%; }
+  .project-table th:nth-child(3) { width: 17%; }
+  .project-table th:nth-child(4) { width: 15%; }
   .project-table th:nth-child(n+5) { width: 12%; }
+  .project-table th:nth-child(8) { width: 10%; }
   .project-table th, .project-table td { padding: 8px 5px; }
   .project-toolbar { gap: 7px; }
   .project-toolbar > input[type=search] { flex: 1 1 150px; min-width: 120px; }

@@ -163,6 +163,23 @@ def test_slovenian_dashboard(seeded_client):
     assert "Nadzorna plošča" in r2.get_data(as_text=True) or "Prihodki" in r2.get_data(as_text=True)
 
 
+def test_slovenian_landing_sample_localizes_risk_and_calculation(seeded_client, monkeypatch):
+    import re
+    import app.sample as sample
+
+    monkeypatch.setattr(sample, "DEMO_EMAIL", "t@t.si")
+    html = seeded_client.get("/?lang=sl").get_data(as_text=True)
+    assert "{count}" not in html
+    assert "Samo tveganje:" in html
+    assert "finding" not in html.lower()
+    calc_match = re.search(r'class="calc-box"[^>]*>(.*?)</div>', html, re.S)
+    assert calc_match
+    calc_text = re.sub(r"<[^>]+>", "", calc_match.group(1))
+    assert "84,0 h" in calc_text and "60,0 h" in calc_text
+    assert "24,0 h" in calc_text and "1.000,00 €" in calc_text
+    assert not re.search(r"\b\d+\.\d{1,2}(?=\s*(?:h|€|%))", calc_text)
+
+
 # ---------------------------------------------------------------- billing
 
 def test_billing_no_simulated_payment(seeded_client):
