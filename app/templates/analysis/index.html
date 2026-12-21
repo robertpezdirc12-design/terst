@@ -15,13 +15,13 @@
 
 <section class="card billing-today mt" aria-labelledby="billing-today-title">
   <div>
-    <div class="card-title" id="billing-today-title">Za obračun danes</div>
+    <div class="card-title" id="billing-today-title">{{ t('billing.today.title') }}</div>
     <div class="billing-today-total">{{ billing_today_total|fmt_sl_number(0) }} €</div>
-    <p class="billing-today-count">{{ billing_today_count }} odprtih ukrepov,
+    <p class="billing-today-count">{{ t('billing.today.open_actions', count=billing_today_count) }},
       skupaj približno
       {% if billing_today_minutes >= 60 %}{{ billing_today_minutes // 60 }} h{% if billing_today_minutes % 60 %} {{ billing_today_minutes % 60 }} min{% endif %}
       {% else %}{{ billing_today_minutes }} min{% endif %}</p>
-    <p class="faint">Vsota odprtih neobračunanih ukrepov. Dejanska izguba zaključenih projektov in kazalniki tveganja niso vključeni.</p>
+    <p class="faint">{{ t('billing.today.explanation') }}</p>
   </div>
 </section>
 
