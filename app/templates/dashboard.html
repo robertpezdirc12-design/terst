@@ -49,6 +49,14 @@
     <div class="value">{{ s.risk_count }}</div></div>
 </div>
 
+<a class="card billing-summary mt" href="{{ url_for('analysis.index') }}" aria-label="Odpri skenirnik za ukrepe za obračun">
+  <div>
+    <div class="card-title">Za obračun danes</div>
+    <div class="faint">{{ billing_today_count }} odprtih ukrepov</div>
+  </div>
+  <strong class="billing-summary-total">{{ billing_today_total|fmt_sl_number(0) }} €</strong>
+</a>
+
 <div class="grid grid-2 mt">
   <div class="card">
     <div class="card-title">{{ t('dash.trend') }} <span class="faint">{% if trend %}{{ trend[0].ym|fmt_month }} — {{ trend[-1].ym|fmt_month }}{% else %}{{ t('dash.trend_period') }}{% endif %}</span></div>

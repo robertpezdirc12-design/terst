@@ -289,12 +289,20 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 .sev-chip .n { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px;
   border-radius: 999px; background: var(--bg); font-size: 11px; margin-left: 6px; }
 
+.billing-today { display: flex; align-items: center; justify-content: space-between; gap: 16px; border-color: var(--accent); }
+.billing-today-total { margin: 4px 0; color: var(--accent); font-size: clamp(28px, 4vw, 38px); line-height: 1.1; font-weight: 800; }
+.billing-today-count { margin: 6px 0; color: var(--text); font-weight: 600; }
+.billing-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--text); text-decoration: none; }
+.billing-summary:hover { border-color: var(--accent); }
+.billing-summary-total { color: var(--accent); font-size: 25px; white-space: nowrap; }
 .action-queues { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
-.action-queue { min-width: 0; padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
+.action-queue { min-width: 0; padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); scroll-margin-top: 90px; }
 .action-queue h2 { margin: 0 0 10px; font-size: 15px; }
 .action-count { display: inline-grid; place-items: center; min-width: 22px; height: 22px; border-radius: 999px; padding: 0 6px; background: var(--bg-soft); color: var(--muted); font-size: 12px; }
 .action-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: start; padding: 12px 0; border-top: 1px solid var(--border); min-width: 0; }
 .action-item-copy { display: flex; flex-direction: column; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.action-item-copy strong { white-space: normal; overflow-wrap: anywhere; overflow: visible; text-overflow: clip; }
+.action-item, .history-row { scroll-margin-top: 90px; }
 .action-meta { display: block; margin-top: 4px; color: var(--faint); font-size: 12px; }
 .action-amount { font-size: 13px; font-weight: 700; white-space: nowrap; }
 .action-link { grid-column: 1 / 2; justify-self: start; }
@@ -364,6 +372,9 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
   .project-toolbar > input[type=search] { flex: 1 1 150px; min-width: 120px; }
   .project-toolbar label.field { flex: 1 1 125px; min-width: 0; margin-bottom: 0; }
   .project-toolbar .btn { padding: 8px 10px; }
+}
+@media (max-width: 1200px) {
+  .action-queues { grid-template-columns: 1fr; }
 }
 @media (max-width: 1100px) {
   .grid-2 { grid-template-columns: 1fr; }

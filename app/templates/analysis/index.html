@@ -13,10 +13,22 @@
   </div>
 </div>
 
+<section class="card billing-today mt" aria-labelledby="billing-today-title">
+  <div>
+    <div class="card-title" id="billing-today-title">Za obračun danes</div>
+    <div class="billing-today-total">{{ billing_today_total|fmt_sl_number(0) }} €</div>
+    <p class="billing-today-count">{{ billing_today_count }} odprtih ukrepov,
+      skupaj približno
+      {% if billing_today_minutes >= 60 %}{{ billing_today_minutes // 60 }} h{% if billing_today_minutes % 60 %} {{ billing_today_minutes % 60 }} min{% endif %}
+      {% else %}{{ billing_today_minutes }} min{% endif %}</p>
+    <p class="faint">Vsota odprtih neobračunanih ukrepov. Dejanska izguba zaključenih projektov in kazalniki tveganja niso vključeni.</p>
+  </div>
+</section>
+
 <div class="grid grid-3">
   <div class="kpi bad"><div class="label">{{ t('an.actual_loss') }}</div>
     <div class="value">{{ actual_loss|fmt_sl_number(0) }} €</div></div>
-  <div class="kpi warn"><div class="label">{{ t('an.unbilled_potential') }}</div>
+  <div class="kpi warn"><div class="label">Neobračunano skupaj (celotno skeniranje)</div>
     <div class="value">{{ unbilled_potential|fmt_sl_number(0) }} €</div></div>
   <div class="kpi"><div class="label">{{ t('an.risk_indicators', count=risk_count) }}</div>
     <div class="value">{{ risk_count }}</div></div>
@@ -34,8 +46,8 @@
   <div class="card-title" id="action-center-title">Današnji ukrepi</div>
   <p class="faint">Ukrepi so razdeljeni po vrsti vpliva; kazalniki tveganja niso vključeni v denarne zneske.</p>
   <div class="action-queues">
-    {% for impact, heading in [('actual_loss', 'Dejanska izguba'), ('unbilled', 'Nezaračunano'), ('risk', 'Tveganja')] %}
-    <section class="action-queue" aria-label="{{ heading }}">
+    {% for impact, heading in [('actual_loss', 'Dejanska izguba'), ('unbilled', 'Neobračunano'), ('risk', 'Tveganja')] %}
+    <section class="action-queue" id="queue-{{ impact }}" aria-label="{{ heading }}">
       <h2>{{ heading }} <span class="action-count">{{ action_queues[impact]|length }}</span></h2>
       {% for item in action_queues[impact] %}
       {% set f = item.finding %}
@@ -45,7 +57,7 @@
           {% if f.project_name %}<span class="faint">{{ f.project_name }}</span>{% endif %}
           <span class="action-meta">Odprto · {{ item.label }} · {{ item.minutes }} min</span>
         </div>
-        {% if impact != 'risk' and f.amount > 0 %}<div class="action-amount">{{ f.amount|fmt_sl_number(0) }} €</div>{% endif %}
+        {% if f.amount > 0 %}<div class="action-amount">{% if impact == 'risk' %}Znesek ugotovitve: {% endif %}{{ f.amount|fmt_sl_number(0) }} €</div>{% endif %}
         <a class="btn sm action-link" href="{{ item.target }}">Odpri</a>
         <form method="post" action="{{ url_for('analysis.update_action', finding_id=f.id) }}" class="action-buttons">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -63,10 +75,11 @@
 <section class="card action-history mt" aria-labelledby="action-history-title">
   <div class="card-title" id="action-history-title">Zgodovina ukrepov</div>
   {% for item in action_history %}
-  <div class="history-row">
+  <div class="history-row" id="action-{{ item.finding_id }}">
     <div><strong>{{ item.title }}</strong>
       {% if item.project_name %}<span class="faint"> · {{ item.project_name }}</span>{% endif %}
       <div class="action-meta">{{ item.action_label }} · {{ item.estimated_minutes }} min</div>
+      <div class="action-meta">{{ 'Neobračunano' if item.impact == 'unbilled' else 'Dejanska izguba' if item.impact == 'actual_loss' else 'Tveganje' }} · {% if item.impact == 'risk' %}znesek ugotovitve: {% endif %}{{ item.amount|fmt_sl_number(0) }} €</div>
     </div>
     <span class="badge {{ 'success' if item.status == 'completed' else 'warning' }}">{{ 'Opravljeno' if item.status == 'completed' else 'Preskočeno' }}</span>
     <form method="post" action="{{ url_for('analysis.update_action', finding_id=item.finding_id) }}">

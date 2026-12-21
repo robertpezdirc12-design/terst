@@ -16,7 +16,8 @@ def test_scanner_has_separate_action_queues_and_project_links(seeded_client):
     assert response.status_code == 200
     body = response.get_data(as_text=True)
     assert "Dejanska izguba" in body
-    assert "Nezaračunano" in body
+    assert "Neobračunano" in body
+    assert "Nezaračunano" not in body
     assert "Tveganja" in body
     assert "Ukrepi so razdeljeni po vrsti vpliva" in body
     assert "550 €" in body
@@ -45,12 +46,14 @@ def test_action_status_persists_and_completed_item_moves_to_history(seeded_clien
     )
     assert response.status_code == 200
     body = response.get_data(as_text=True)
-    assert f'id="action-{finding.id}"' not in body
+    assert f'<article class="action-item" id="action-{finding.id}"' not in body
     assert "Zgodovina ukrepov" in body
+    assert f'<div class="history-row" id="action-{finding.id}"' in body
     assert "Opravljeno" in body
 
     refreshed = seeded_client.get("/analysis/").get_data(as_text=True)
-    assert f'id="action-{finding.id}"' not in refreshed
+    assert f'<article class="action-item" id="action-{finding.id}"' not in refreshed
+    assert f'<div class="history-row" id="action-{finding.id}"' in refreshed
     assert "Zgodovina ukrepov" in refreshed
 
     with seeded_client.application.app_context():
