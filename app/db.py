@@ -149,6 +149,10 @@ def init_db():
         db.execute("""UPDATE companies SET sample_data=1 WHERE owner_id IN
                     (SELECT id FROM users WHERE email='demo@marginradar.si')""")
     db.commit()
+    # Existing production demo tenants are not re-seeded by load_sample();
+    # backfill the new scanner-only examples/data without touching core totals.
+    from .sample import backfill_demo_scanner_data
+    backfill_demo_scanner_data(db)
 
 
 def init_app(app):

@@ -770,18 +770,24 @@ def _special_scanner_actions(db, company_id):
     today = date.today()
     records = []
     overdue = db.execute(
-        """SELECT i.id AS invoice_id, i.amount, i.due_date, p.id AS project_id, p.name
+        """SELECT i.id AS invoice_id, i.amount, i.date, i.due_date,
+                  p.id AS project_id, p.name
            FROM invoices i JOIN projects p ON p.id=i.project_id
-           WHERE p.company_id=? AND i.status='sent' AND i.due_date IS NOT NULL
-             AND i.due_date < ? ORDER BY i.due_date""",
+           WHERE p.company_id=? AND i.status='sent'
+             AND (i.due_date IS NULL OR i.due_date < ?)
+           ORDER BY COALESCE(i.due_date, i.date)""",
         (company_id, today.isoformat()),
     ).fetchall()
     for row in overdue:
-        days = (today - date.fromisoformat(row["due_date"][:10])).days
+        reference_date = row["due_date"] or row["date"]
+        days = max(0, (today - date.fromisoformat(reference_date[:10])).days)
+        note = (t("an.special.overdue.missing_due", days=days) if not row["due_date"]
+                else t("an.special.overdue.item", days=days))
         records.append({"id": f"overdue-invoice-{row['invoice_id']}",
             "kind": "overdue", "impact": "overdue_invoice", "title": t("an.special.overdue.title"),
             "project_name": row["name"], "amount": float(row["amount"]), "days": days,
-            "label": t("an.special.overdue.action"), "note": t("an.special.overdue.item", days=days),
+            "label": t("an.special.overdue.missing_due_action" if not row["due_date"]
+                       else "an.special.overdue.action"), "note": note,
             "target": url_for("dashboard.project_detail", pid=row["project_id"]) + "#invoices",
             "project_id": row["project_id"]})
     cold = db.execute(
@@ -792,27 +798,38 @@ def _special_scanner_actions(db, company_id):
            ORDER BY p.id""", (company_id,),
     ).fetchall()
     for row in cold:
-        activity_dates = [row[key] for key in ("last_activity_date", "offer_date", "start_date")
-                          if row[key]]
-        for table in ("work_entries", "materials", "expenses", "invoices"):
+        recorded_activity = [row["last_activity_date"]] if row["last_activity_date"] else []
+        for table in ("work_entries", "materials", "expenses"):
             latest = db.execute(f"SELECT MAX(date) AS latest FROM {table} WHERE project_id=?",
                                 (row["id"],)).fetchone()["latest"]
             if latest:
-                activity_dates.append(latest)
-        if not activity_dates:
-            continue
+                recorded_activity.append(latest)
+        missing_activity = not recorded_activity
+        date_candidates = recorded_activity
+        if missing_activity:
+            # Offer/start dates can age a quote, but must not be presented as
+            # proof of activity. Make the missing activity field explicit.
+            date_candidates = [row[key] for key in ("offer_date", "start_date") if row[key]]
         try:
-            last_activity = max(date.fromisoformat(value[:10]) for value in activity_dates)
-            days = (today - last_activity).days
-        except ValueError:
+            last_activity = max((date.fromisoformat(value[:10]) for value in date_candidates),
+                                default=None)
+            days = max(0, (today - last_activity).days) if last_activity else 0
+        except (TypeError, ValueError):
+            last_activity = None
+            days = 0
+            missing_activity = True
+        if not missing_activity and days <= 14:
             continue
-        if days <= 14:
-            continue
+        if missing_activity:
+            note = (t("an.special.cold.missing_activity", days=days) if last_activity
+                    else t("an.special.cold.no_activity_date"))
+        else:
+            note = t("an.special.cold.item", days=days)
         records.append({"id": f"cold-quote-{row['id']}", "kind": "cold",
             "impact": "cold_quote", "title": t("an.special.cold.title"),
             "project_name": row["name"], "amount": float(row["quoted_amount"]), "days": days,
-            "label": t("an.special.cold.action"),
-            "note": t("an.special.cold.item", days=days),
+            "label": t("an.special.cold.missing_activity_action" if missing_activity
+                       else "an.special.cold.action"), "note": note,
             "target": url_for("dashboard.project_detail", pid=row["id"]) + "#quote",
             "project_id": row["id"]})
     records.sort(key=lambda item: item["days"], reverse=True)

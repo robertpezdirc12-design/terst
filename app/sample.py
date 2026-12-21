@@ -44,6 +44,7 @@ SAMPLE_PROJECTS = [
     ("Offer follow-up — office refresh", "Studio Sever", "service", "active",
      2200, 0, 0, _d(2026, 9, 15), None),
 ]
+SAMPLE_COLD_OFFERS = SAMPLE_PROJECTS[10:12]
 
 # work entries: (project idx, description, date, hours, worker, rate, billable, invoiced)
 SAMPLE_WORK = [
@@ -260,6 +261,66 @@ def load_sample(db, company_id, reset=False):
     db.execute("UPDATE companies SET sample_data=1 WHERE id=?", (company_id,))
     db.commit()
     return True
+
+
+def backfill_demo_scanner_data(db):
+    """Idempotently add phase-4 scanner data to an already seeded demo tenant."""
+    company = db.execute(
+        """SELECT c.id FROM companies c JOIN users u ON u.id=c.owner_id
+           WHERE u.email=? AND c.sample_data=1""", (DEMO_EMAIL,),
+    ).fetchone()
+    if not company:
+        return False
+    company_id = company["id"]
+    changed = False
+
+    # Older demo workspaces predate invoice due dates. Preserve invoice amounts,
+    # dates and statuses; only fill the missing due date for issued, unpaid invoices.
+    for invoice in db.execute(
+        """SELECT i.id, i.date FROM invoices i JOIN projects p ON p.id=i.project_id
+           WHERE p.company_id=? AND i.status='sent' AND i.due_date IS NULL""",
+        (company_id,),
+    ).fetchall():
+        try:
+            due = (date.fromisoformat(invoice["date"][:10]) + timedelta(days=30)).isoformat()
+        except (TypeError, ValueError):
+            continue
+        db.execute("UPDATE invoices SET due_date=? WHERE id=? AND due_date IS NULL",
+                   (due, invoice["id"]))
+        changed = True
+
+    # Old seed versions stop at ten projects. Add only the two isolated quote
+    # examples needed by the scanner, never re-run the full sample loader.
+    for project in SAMPLE_COLD_OFFERS:
+        name, client, ptype, status, quoted, ehrs, emat, start, end = project
+        existing = db.execute(
+            """SELECT id, start_date, offer_date, last_activity_date FROM projects
+               WHERE company_id=? AND name=? ORDER BY id LIMIT 1""",
+            (company_id, name),
+        ).fetchone()
+        if existing:
+            offer_date = existing["offer_date"] or existing["start_date"]
+            activity_date = existing["last_activity_date"] or existing["start_date"]
+            if (offer_date != existing["offer_date"] or
+                    activity_date != existing["last_activity_date"]):
+                db.execute(
+                    "UPDATE projects SET offer_date=?, last_activity_date=? WHERE id=?",
+                    (offer_date, activity_date, existing["id"]),
+                )
+                changed = True
+            continue
+        db.execute(
+            """INSERT INTO projects
+               (company_id,name,client,type,status,quoted_amount,estimated_hours,
+                estimated_material_cost,start_date,end_date,offer_date,last_activity_date)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (company_id, name, client, ptype, status, quoted, ehrs, emat,
+             start, end, start, start),
+        )
+        changed = True
+
+    db.commit()
+    return changed
 
 
 def seed_demo_if_missing(db):
