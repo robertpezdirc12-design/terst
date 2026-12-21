@@ -29,6 +29,8 @@ def test_followup_queues_are_separate_from_existing_totals(seeded_client):
     assert "Za obračun danes" in body
     assert "11 odprtih ukrepov" in body
     assert 'id="queue-overdue"' in body and 'id="queue-cold"' in body
+    assert 'href="/dashboard/projects/3#invoices"' in body
+    assert 'href="/dashboard/projects/11"' in body
     assert "value=\"completed\"" in body and "value=\"skipped\"" in body
     # The additions have their own totals, and are not folded into the existing KPIs.
     assert "1,400 €" in body or "1.400 €" in body
@@ -52,6 +54,13 @@ def test_followup_status_is_persistent_and_reopenable(seeded_client):
         f"/analysis/actions/{action_id}", data={"status": "open"}, follow_redirects=True
     )
     assert f'<article class="action-item" id="action-{action_id}"' in reopened.get_data(as_text=True)
+    skipped = seeded_client.post(
+        f"/analysis/actions/{action_id}", data={"status": "skipped"}, follow_redirects=True
+    )
+    skipped_body = skipped.get_data(as_text=True)
+    assert f'<article class="action-item" id="action-{action_id}"' not in skipped_body
+    assert f'<div class="history-row" id="action-{action_id}"' in skipped_body
+    assert "Skipped" in skipped_body
 
 
 def test_paid_and_not_yet_due_invoices_are_not_overdue(seeded_client):
