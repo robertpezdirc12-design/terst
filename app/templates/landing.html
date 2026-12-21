@@ -6,8 +6,9 @@
   <h1>{{ t('landing.hero.title').split('.')[0] }}. <em>{{ t('landing.hero.title').split('. ')[1] if '. ' in t('landing.hero.title') else '' }}</em></h1>
   <p>{{ t('landing.hero.sub') }}</p>
   <div class="hero-cta">
-    <a class="btn primary" href="{{ url_for('auth.register') }}">{{ t('landing.cta') }}</a>
-    <a class="btn" href="#how">{{ t('landing.cta2') }}</a>
+    <a class="btn primary" href="{{ url_for('main.sample_demo') }}">{{ t('landing.open_demo') }}</a>
+    <a class="btn" href="{{ url_for('main.capabilities') }}">{{ t('landing.capabilities') }}</a>
+    <a class="btn" href="{{ url_for('auth.register') }}">{{ t('landing.cta') }}</a>
   </div>
   <p class="faint mt">{{ t('landing.pricing_note') }}</p>
 </div>
@@ -73,7 +74,9 @@
     <div class="ico">✅</div>
     <h3>{{ t('landing.sample.title') }}</h3>
     <p>{{ t('landing.sample.sub') }}</p>
-    <p class="mt"><a class="btn" href="{{ url_for('auth.login') }}">{{ t('nav.login') }}</a></p>
+    <p class="mt"><a class="btn primary" href="{{ url_for('main.sample_demo') }}">{{ t('landing.open_demo') }}</a></p>
+    <p><a href="{{ url_for('main.capabilities') }}">{{ t('landing.capabilities') }}</a></p>
+    <p><a href="{{ url_for('auth.login') }}">{{ t('nav.login') }}</a></p>
   </div>
 </section>
 

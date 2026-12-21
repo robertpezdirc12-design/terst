@@ -96,9 +96,11 @@
 
     <div class="content">
       {% if demo_mode %}<div class="note demo-banner">{{ t('app.demo_banner') }}</div>{% endif %}
+      {% if demo_readonly %}<div class="note demo-banner">{{ t('demo.read_only') }}</div>{% endif %}
       {% block content %}{% endblock %}
     </div>
     <footer class="site-footer">
+      <a href="{{ url_for('main.capabilities') }}">{{ t('landing.capabilities') }}</a>
       <a href="{{ url_for('main.terms') }}">{{ t('legal.terms') }}</a>
       <a href="{{ url_for('main.privacy') }}">{{ t('legal.privacy') }}</a>
       <a href="{{ url_for('main.provider') }}">{{ t('legal.provider') }}</a>
