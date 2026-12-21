@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}{{ t('status.title') }} — {{ t('app.name') }}{% endblock %}
+{% block pagetitle %}{{ t('status.title') }}{% endblock %}
+{% block content %}
+<section class="landing-hero status-hero">
+  <h1>{{ t('status.title') }}</h1>
+  <p>{{ t('status.intro') }}</p>
+  <div class="hero-cta">
+    <a class="btn primary" href="{{ url_for('main.sample_demo') }}">{{ t('landing.open_demo') }}</a>
+    <a class="btn" href="{{ url_for('main.index') }}">{{ t('nav.home') }}</a>
+  </div>
+</section>
+
+<section class="landing-section status-section">
+  <div class="status-grid">
+    <article class="card status-card works">
+      <h2>✓ {{ t('status.works.title') }}</h2>
+      <ul>
+        {% for key in ['scanner', 'billing', 'completion', 'followups', 'records', 'reports', 'languages', 'demo'] %}
+        <li>{{ t('status.works.' + key) }}</li>
+        {% endfor %}
+      </ul>
+    </article>
+    <article class="card status-card not-yet">
+      <h2>— {{ t('status.not_yet.title') }}</h2>
+      <ul>
+        {% for key in ['checkout', 'reminders', 'ai', 'mobile', 'crm'] %}
+        <li>{{ t('status.not_yet.' + key) }}</li>
+        {% endfor %}
+      </ul>
+    </article>
+  </div>
+  <p class="status-note">{{ t('status.note') }}</p>
+  <p class="status-demo-cta"><a class="btn primary" href="{{ url_for('main.sample_demo') }}">{{ t('landing.open_demo') }}</a></p>
+</section>
+{% endblock %}

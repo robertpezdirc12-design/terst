@@ -34,6 +34,15 @@ def current_company():
     ).fetchone()
 
 
+def _is_shared_demo(db, company_id):
+    from .sample import DEMO_EMAIL
+    owner = db.execute(
+        """SELECT u.email, c.sample_data FROM companies c JOIN users u ON u.id=c.owner_id
+           WHERE c.id=?""", (company_id,),
+    ).fetchone()
+    return bool(owner and owner["sample_data"] and owner["email"] == DEMO_EMAIL)
+
+
 def t(key, **kwargs):
     """Shorthand for g.t — must be called inside request context."""
     return g.t(key, **kwargs)
@@ -142,8 +151,34 @@ def _legal_context():
     }
 
 
+@main_bp.route("/kaj-deluje")
+def capabilities():
+    """Public, current-state feature list in the visitor's selected language."""
+    return render_template("capabilities.html")
+
+
+@main_bp.route("/sample-demo")
+def sample_demo():
+    """Open the shared read-only sample workspace without a registration form."""
+    from .sample import DEMO_EMAIL
+
+    demo = get_db().execute(
+        "SELECT id FROM users WHERE email=?", (DEMO_EMAIL,),
+    ).fetchone()
+    if not demo:
+        return render_template("error.html", code=503,
+                               message=t("demo.unavailable")), 503
+    selected_lang = g.lang
+    session.clear()
+    session["lang"] = selected_lang
+    session["user_id"] = demo["id"]
+    session["public_sample_demo"] = True
+    return redirect(url_for("dashboard.index"))
+
+
 @main_bp.route("/terms")
 def terms():
+
     return render_template("legal/terms.html", legal=_legal_context())
 
 
@@ -230,7 +265,9 @@ def index():
     company = current_company()
     s = summary(db, company["id"])
     projects = s["projects"]
-    action_states = _sync_scanner_actions(db, company["id"], s["findings"])
+    action_states = _sync_scanner_actions(
+        db, company["id"], s["findings"], session_only=_is_shared_demo(db, company["id"])
+    )
     open_unbilled = [
         f for f in s["findings"]
         if f.impact == "unbilled"
@@ -738,11 +775,29 @@ def _localized_stored_action_label(label):
     return g.t(key) if key else g.t("an.action.suggested") if g.lang == "en" else label
 
 
-def _sync_scanner_actions(db, company_id, findings):
-    """Refresh finding snapshots while preserving each tenant's saved status."""
+def _sample_action_session_key(company_id):
+    return f"sample_scanner_actions_{company_id}"
+
+
+def _set_sample_action_status(company_id, finding_id, status):
+    states = dict(session.get(_sample_action_session_key(company_id), {}))
+    if status == "open":
+        states.pop(finding_id, None)
+    else:
+        states[finding_id] = status
+    session[_sample_action_session_key(company_id)] = states
+
+
+def _sync_scanner_actions(db, company_id, findings, *, session_only=False):
+    """Refresh findings; shared sample action states never persist to the database."""
     states = {}
+    sample_states = session.get(_sample_action_session_key(company_id), {}) if session_only else {}
     for finding in findings:
         action = _scanner_action(finding)
+        if session_only:
+            action["status"] = sample_states.get(finding.id, "open")
+            states[finding.id] = action
+            continue
         db.execute(
             """INSERT INTO scanner_actions
                (company_id, finding_id, status, title, impact, amount, project_name,
@@ -756,6 +811,8 @@ def _sync_scanner_actions(db, company_id, findings):
              finding.amount, finding.project_name, action["label"], action["minutes"]),
         )
         states[finding.id] = action
+    if session_only:
+        return states
     db.commit()
     for row in db.execute(
         "SELECT finding_id, status FROM scanner_actions WHERE company_id=?",
@@ -765,8 +822,8 @@ def _sync_scanner_actions(db, company_id, findings):
     return states
 
 
-def _special_scanner_actions(db, company_id):
-    """Operational follow-ups kept separate from engine findings and totals."""
+def _special_scanner_actions(db, company_id, *, session_only=False):
+    """Operational follow-ups; shared sample statuses stay in the visitor session."""
     today = date.today()
     records = []
     overdue = db.execute(
@@ -833,6 +890,11 @@ def _special_scanner_actions(db, company_id):
             "target": url_for("dashboard.project_detail", pid=row["id"]) + "#quote",
             "project_id": row["id"]})
     records.sort(key=lambda item: item["days"], reverse=True)
+    if session_only:
+        statuses = session.get(_sample_action_session_key(company_id), {})
+        for item in records:
+            item["status"] = statuses.get(item["id"], "open")
+        return records
     for item in records:
         db.execute(
             """INSERT INTO scanner_actions
@@ -859,18 +921,26 @@ def update_action(finding_id):
         return "Neveljaven status", 400
     db = get_db()
     company = current_company()
-    special = next((item for item in _special_scanner_actions(db, company["id"])
-                    if item["id"] == finding_id), None)
+    session_only = _is_shared_demo(db, company["id"])
+    special = next((item for item in _special_scanner_actions(
+        db, company["id"], session_only=session_only
+    ) if item["id"] == finding_id), None)
     if special:
-        db.execute("UPDATE scanner_actions SET status=?, updated_at=CAST(CURRENT_TIMESTAMP AS TEXT) "
-                   "WHERE company_id=? AND finding_id=?",
-                   (status, company["id"], finding_id))
-        db.commit()
+        if session_only:
+            _set_sample_action_status(company["id"], finding_id, status)
+        else:
+            db.execute("UPDATE scanner_actions SET status=?, updated_at=CAST(CURRENT_TIMESTAMP AS TEXT) "
+                       "WHERE company_id=? AND finding_id=?",
+                       (status, company["id"], finding_id))
+            db.commit()
         return redirect(url_for("analysis.index") + "#queue-" + special["kind"])
     finding = next((f for f in run_scan(db, company["id"]) if f.id == finding_id), None)
     if finding is None:
         return "Najdba ni več na voljo", 404
     action = _scanner_action(finding)
+    if session_only:
+        _set_sample_action_status(company["id"], finding_id, status)
+        return redirect(url_for("analysis.index") + "#queue-" + finding.impact)
     db.execute(
         """INSERT INTO scanner_actions
            (company_id, finding_id, status, title, impact, amount, project_name,
@@ -899,7 +969,8 @@ def index():
     actual_loss = sum(f.amount for f in all_f if f.impact == "actual_loss")
     unbilled_potential = sum(f.amount for f in all_f if f.impact == "unbilled")
     risk_count = sum(1 for f in all_f if f.impact == "risk")
-    states = _sync_scanner_actions(db, company["id"], all_f)
+    session_only = _is_shared_demo(db, company["id"])
+    states = _sync_scanner_actions(db, company["id"], all_f, session_only=session_only)
     for finding in all_f:
         states[finding.id]["title"] = t(finding.title_key)
         states[finding.id]["label"] = t(states[finding.id]["label_key"])
@@ -922,27 +993,50 @@ def index():
             entries.append(item)
         entries.sort(key=lambda item: item["finding"].amount, reverse=True)
         queues[impact] = entries
-    special_actions = _special_scanner_actions(db, company["id"])
+    special_actions = _special_scanner_actions(
+        db, company["id"], session_only=session_only
+    )
     special_open = {"overdue": [x for x in special_actions if x["kind"] == "overdue" and x["status"] == "open"],
                     "cold": [x for x in special_actions if x["kind"] == "cold" and x["status"] == "open"]}
     special_by_id = {x["id"]: x for x in special_actions}
-    history_rows = db.execute(
-        """SELECT finding_id, status, title, impact, amount, project_name,
-                  action_label, estimated_minutes, updated_at
-           FROM scanner_actions WHERE company_id=? AND status IN ('completed','skipped')
-           ORDER BY updated_at DESC, id DESC""",
-        (company["id"],),
-    ).fetchall()
     history = []
-    for row in history_rows:
-        item = dict(row)
-        item["finding"] = current_by_id.get(item["finding_id"])
-        item["special"] = special_by_id.get(item["finding_id"])
-        item["title"] = (t(item["finding"].title_key) if item["finding"]
-                         else (item["special"]["title"] if item["special"] else _localized_scanner_title(item["title"])))
-        item["action_label"] = (item["special"]["label"] if item["special"]
-                                else _localized_stored_action_label(item["action_label"]))
-        history.append(item)
+    if session_only:
+        for finding in all_f:
+            action = states[finding.id]
+            if action["status"] != "open":
+                history.append({
+                    "finding_id": finding.id, "status": action["status"],
+                    "title": t(finding.title_key), "impact": finding.impact,
+                    "amount": finding.amount, "project_name": finding.project_name,
+                    "action_label": action["label"], "estimated_minutes": action["minutes"],
+                    "finding": finding, "special": None,
+                })
+        for item in special_actions:
+            if item["status"] != "open":
+                history.append({
+                    "finding_id": item["id"], "status": item["status"],
+                    "title": item["title"], "impact": item["impact"],
+                    "amount": item["amount"], "project_name": item["project_name"],
+                    "action_label": item["label"], "estimated_minutes": 5,
+                    "finding": None, "special": item,
+                })
+    else:
+        history_rows = db.execute(
+            """SELECT finding_id, status, title, impact, amount, project_name,
+                      action_label, estimated_minutes, updated_at
+               FROM scanner_actions WHERE company_id=? AND status IN ('completed','skipped')
+               ORDER BY updated_at DESC, id DESC""",
+            (company["id"],),
+        ).fetchall()
+        for row in history_rows:
+            item = dict(row)
+            item["finding"] = current_by_id.get(item["finding_id"])
+            item["special"] = special_by_id.get(item["finding_id"])
+            item["title"] = (t(item["finding"].title_key) if item["finding"]
+                             else (item["special"]["title"] if item["special"] else _localized_scanner_title(item["title"])))
+            item["action_label"] = (item["special"]["label"] if item["special"]
+                                    else _localized_stored_action_label(item["action_label"]))
+            history.append(item)
 
     findings = all_f
     sev = request.args.get("severity")

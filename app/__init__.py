@@ -3,7 +3,7 @@ import hmac
 import os
 import secrets
 
-from flask import Flask, g, request, session
+from flask import Flask, g, render_template, request, session
 
 from . import db
 from .i18n import LANGS, translate
@@ -146,14 +146,18 @@ def create_app(test_config=None):
         from . import charts
         user = getattr(g, "user", None)
         demo_mode = False
+        demo_readonly = False
         if user is not None:
             try:
                 company = db.get_db().execute(
                     "SELECT sample_data FROM companies WHERE owner_id=?", (user["id"],)
                 ).fetchone()
                 demo_mode = bool(company and company["sample_data"])
+                from .sample import DEMO_EMAIL
+                demo_readonly = bool(demo_mode and user["email"] == DEMO_EMAIL)
             except Exception:
                 demo_mode = False
+                demo_readonly = False
         def project_count_label(count):
             count = int(count)
             if g.lang == "sl":
@@ -168,10 +172,32 @@ def create_app(test_config=None):
         return {"t": g.t, "lang": g.lang, "LANGS": LANGS, "charts": charts,
                 "csrf_token": session.get("csrf_token", ""),
                 "current_user": user, "demo_mode": demo_mode,
+                "demo_readonly": demo_readonly,
                 "project_count_label": project_count_label}
 
     from .auth import load_user
     app.before_request(load_user)
+
+    @app.before_request
+    def protect_shared_sample_workspace():
+        """Sample tenants are shared; reject persistent business-data writes."""
+        if (g.user is None or request.blueprint not in
+                {"dashboard", "analysis", "documents", "reports", "settings", "billing"}):
+            return None
+        if request.endpoint == "analysis.update_action":
+            # This route stores demo action statuses in the visitor's session only.
+            return None
+        if request.method not in {"POST", "PUT", "PATCH", "DELETE"}:
+            return None
+        from .sample import DEMO_EMAIL
+        sample = db.get_db().execute(
+            """SELECT c.sample_data FROM companies c JOIN users u ON u.id=c.owner_id
+               WHERE c.owner_id=? AND u.email=?""", (g.user["id"], DEMO_EMAIL),
+        ).fetchone()
+        if sample and sample["sample_data"]:
+            return render_template("error.html", code=403,
+                                   message=g.t("demo.read_only")), 403
+        return None
 
     @app.errorhandler(404)
     def not_found(_error):
