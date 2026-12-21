@@ -711,7 +711,7 @@ def update_action(finding_id):
          finding.amount, finding.project_name, action["label"], action["minutes"]),
     )
     db.commit()
-    return redirect(url_for("analysis.index") + "#action-" + finding.id)
+    return redirect(url_for("analysis.index") + "#queue-" + finding.impact)
 
 
 @analysis_bp.route("/")

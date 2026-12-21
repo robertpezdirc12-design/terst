@@ -28,7 +28,7 @@
 <div class="grid grid-3">
   <div class="kpi bad"><div class="label">{{ t('an.actual_loss') }}</div>
     <div class="value">{{ actual_loss|fmt_sl_number(0) }} €</div></div>
-  <div class="kpi warn"><div class="label">{{ t('an.unbilled_potential') }}</div>
+  <div class="kpi warn"><div class="label">Neobračunano skupaj (celotno skeniranje)</div>
     <div class="value">{{ unbilled_potential|fmt_sl_number(0) }} €</div></div>
   <div class="kpi"><div class="label">{{ t('an.risk_indicators', count=risk_count) }}</div>
     <div class="value">{{ risk_count }}</div></div>
@@ -47,7 +47,7 @@
   <p class="faint">Ukrepi so razdeljeni po vrsti vpliva; kazalniki tveganja niso vključeni v denarne zneske.</p>
   <div class="action-queues">
     {% for impact, heading in [('actual_loss', 'Dejanska izguba'), ('unbilled', 'Neobračunano'), ('risk', 'Tveganja')] %}
-    <section class="action-queue" aria-label="{{ heading }}">
+    <section class="action-queue" id="queue-{{ impact }}" aria-label="{{ heading }}">
       <h2>{{ heading }} <span class="action-count">{{ action_queues[impact]|length }}</span></h2>
       {% for item in action_queues[impact] %}
       {% set f = item.finding %}

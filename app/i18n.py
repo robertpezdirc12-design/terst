@@ -722,7 +722,7 @@ SL = {
     "an.severity.info": "Info",
     "an.total_recoverable": "Možno povrnjenje (ocena)",
     "an.actual_loss": "Dejanska izguba (zaključeni projekti)",
-    "an.unbilled_potential": "Neobračunano",
+    "an.unbilled_potential": "Neobračunano skupaj (celotno skeniranje)",
     "an.risk_indicators": "Samo tveganje: {count} postavk (ni prišteto k vsotam)",
     "an.items_count": "{count} postavk",
     "csv.id": "ID",
