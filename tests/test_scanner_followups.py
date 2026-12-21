@@ -1,6 +1,7 @@
 from datetime import date, timedelta
 
 from app.db import get_db
+from app.sample import backfill_demo_scanner_data
 
 
 def _company_and_projects(client):
@@ -102,6 +103,88 @@ def test_english_scanner_formats_thousands_with_commas(seeded_client):
     assert body.index("Offer follow-up — office refresh", cold_start) < body.index(
         "Offer follow-up — warehouse lighting", cold_start
     )
+
+
+def test_demo_backfill_is_idempotent_and_preserves_existing_amounts(seeded_client):
+    company_id, _ = _company_and_projects(seeded_client)
+    with seeded_client.application.app_context():
+        db = get_db()
+        db.execute("UPDATE users SET email='demo@marginradar.si' WHERE email='t@t.si'")
+        db.execute("UPDATE companies SET sample_data=1 WHERE id=?", (company_id,))
+        db.execute("DELETE FROM projects WHERE company_id=? AND name LIKE 'Offer follow-up — %'",
+                   (company_id,))
+        db.execute("UPDATE invoices SET due_date=NULL WHERE status='sent' AND project_id IN "
+                   "(SELECT id FROM projects WHERE company_id=?)", (company_id,))
+        db.commit()
+        before = db.execute(
+            """SELECT COUNT(*) AS projects, SUM(quoted_amount) AS quoted FROM projects
+               WHERE company_id=?""", (company_id,),
+        ).fetchone()
+        invoice_before = db.execute(
+            """SELECT COUNT(*) AS n, SUM(amount) AS amount FROM invoices i
+               JOIN projects p ON p.id=i.project_id WHERE p.company_id=?""", (company_id,),
+        ).fetchone()
+
+        assert backfill_demo_scanner_data(db) is True
+        after_first = db.execute(
+            """SELECT COUNT(*) AS projects, SUM(quoted_amount) AS quoted FROM projects
+               WHERE company_id=?""", (company_id,),
+        ).fetchone()
+        invoice_after_first = db.execute(
+            """SELECT COUNT(*) AS n, SUM(amount) AS amount FROM invoices i
+               JOIN projects p ON p.id=i.project_id WHERE p.company_id=?""", (company_id,),
+        ).fetchone()
+        assert after_first["projects"] == before["projects"] + 2
+        assert after_first["quoted"] == before["quoted"] + 3650
+        assert invoice_after_first["n"] == invoice_before["n"]
+        assert invoice_after_first["amount"] == invoice_before["amount"]
+        assert backfill_demo_scanner_data(db) is False
+        after_second = db.execute(
+            "SELECT COUNT(*) AS projects, SUM(quoted_amount) AS quoted FROM projects WHERE company_id=?",
+            (company_id,),
+        ).fetchone()
+        assert after_second["projects"] == after_first["projects"]
+        assert after_second["quoted"] == after_first["quoted"]
+        assert db.execute(
+            """SELECT COUNT(*) AS n FROM invoices i JOIN projects p ON p.id=i.project_id
+               WHERE p.company_id=? AND i.status='sent' AND i.due_date IS NULL""",
+            (company_id,),
+        ).fetchone()["n"] == 0
+
+    body = seeded_client.get("/analysis/?lang=sl").get_data(as_text=True)
+    assert "Dejanska izguba" in body and "550 €" in body
+    assert "2.965 €" in body
+    assert "Kazalniki tveganja <span class=\"action-count\">16</span>" in body
+    assert "Zapadlo za izterjavo: 10.600 €" in body
+    assert "Vrednost čakajočih ponudb: 3.650 €" in body
+
+
+def test_missing_dates_are_visible_in_scanner_followups(seeded_client):
+    company_id, _ = _company_and_projects(seeded_client)
+    created = (date.today() - timedelta(days=20)).isoformat()
+    with seeded_client.application.app_context():
+        db = get_db()
+        project_id = db.execute(
+            """INSERT INTO projects(company_id,name,client,type,status,quoted_amount)
+               VALUES(?, 'TEST missing activity date', 'Client', 'service', 'active', 4321)
+               RETURNING id""", (company_id,),
+        ).fetchone()["id"]
+        overdue_project_id = db.execute(
+            """INSERT INTO projects(company_id,name,client,type,status,quoted_amount)
+               VALUES(?, 'TEST missing invoice due', 'Client', 'service', 'active', 0)
+               RETURNING id""", (company_id,),
+        ).fetchone()["id"]
+        db.execute(
+            "INSERT INTO invoices(project_id,number,amount,date,status) VALUES(?,?,?,?, 'sent')",
+            (overdue_project_id, "TEST-MISSING-DUE", 2345, created),
+        )
+        db.commit()
+    body = seeded_client.get("/analysis/?lang=sl").get_data(as_text=True)
+    assert "TEST missing activity date" in body
+    assert "Manjka datum zadnje aktivnosti" in body
+    assert "TEST-MISSING-DUE" not in body  # scanner labels the project, not invoice number
+    assert "Rok plačila manjka; izdano pred 20 dnevi" in body
+    assert "2.345 €" in body
 
 
 def test_offer_with_recent_activity_is_not_cold(seeded_client):
