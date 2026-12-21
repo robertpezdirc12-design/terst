@@ -13,6 +13,9 @@
       {% endif %}
       {% if project['client'] %}<span class="muted">· {{ t('proj.client.various') if project['client'] == 'Various' else project['client'] }}</span>{% endif %}
     </p>
+    {% if project['offer_date'] or project['last_activity_date'] %}
+    <p class="faint">{% if project['offer_date'] %}{{ t('proj.offer_date') }}: {{ project['offer_date']|fmt_date }}{% endif %}{% if project['last_activity_date'] %} · {{ t('proj.last_activity') }}: {{ project['last_activity_date']|fmt_date }}{% endif %}</p>
+    {% endif %}
   </div>
   <div class="page-actions">
     <a class="btn" href="{{ url_for('dashboard.project_edit', pid=project.id) }}">✎ {{ t('proj.edit') }}</a>

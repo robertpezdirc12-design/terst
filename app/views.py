@@ -119,10 +119,15 @@ def _project_form_values(form, existing=None):
     end = _iso_date(form.get("end_date"), "end date")
     if start and end and end < start:
         raise ValueError("End date cannot be before start date.")
-    return (name, client, project_type, status,
-            _number(form, "quoted_amount"),
+    quoted = _number(form, "quoted_amount")
+    offer_date = _iso_date(form.get("offer_date"), "offer date")
+    last_activity = _iso_date(form.get("last_activity_date"), "last activity date")
+    if quoted > 0 and not offer_date:
+        offer_date = (existing["offer_date"] if existing and "offer_date" in existing.keys()
+                      else start or date.today().isoformat())
+    return (name, client, project_type, status, quoted,
             _number(form, "estimated_hours", maximum=1_000_000),
-            _number(form, "estimated_material_cost"), start, end)
+            _number(form, "estimated_material_cost"), start, end, offer_date, last_activity)
 
 
 # ---------------------------------------------------------------- landing
@@ -310,8 +315,8 @@ def project_new():
             pid = db.execute(
                 """INSERT INTO projects
                    (company_id, name, client, type, status, quoted_amount,
-                    estimated_hours, estimated_material_cost, start_date, end_date)
-                   VALUES (?,?,?,?,?,?,?,?,?,?) RETURNING id""",
+                    estimated_hours, estimated_material_cost, start_date, end_date, offer_date, last_activity_date)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id""",
                 (company["id"], *values),
             ).fetchone()["id"]
             db.commit()
@@ -319,7 +324,7 @@ def project_new():
             return redirect(url_for("dashboard.project_detail", pid=pid))
         except ValueError as exc:
             flash(str(exc), "error")
-    return render_template("projects/form.html", project=None, company=company)
+    return render_template("projects/form.html", project=None, company=company, today=date.today().isoformat())
 
 
 def _project_findings(db, company_id, project_id):
@@ -410,7 +415,7 @@ def project_edit(pid):
             db.execute(
                 """UPDATE projects SET name=?, client=?, type=?, status=?,
                    quoted_amount=?, estimated_hours=?, estimated_material_cost=?,
-                   start_date=?, end_date=? WHERE id=?""",
+                   start_date=?, end_date=?, offer_date=?, last_activity_date=? WHERE id=?""",
                 (*values, pid),
             )
             db.commit()
@@ -760,6 +765,74 @@ def _sync_scanner_actions(db, company_id, findings):
     return states
 
 
+def _special_scanner_actions(db, company_id):
+    """Operational follow-ups kept separate from engine findings and totals."""
+    today = date.today()
+    records = []
+    overdue = db.execute(
+        """SELECT i.id AS invoice_id, i.amount, i.due_date, p.id AS project_id, p.name
+           FROM invoices i JOIN projects p ON p.id=i.project_id
+           WHERE p.company_id=? AND i.status='sent' AND i.due_date IS NOT NULL
+             AND i.due_date < ? ORDER BY i.due_date""",
+        (company_id, today.isoformat()),
+    ).fetchall()
+    for row in overdue:
+        days = (today - date.fromisoformat(row["due_date"][:10])).days
+        records.append({"id": f"overdue-invoice-{row['invoice_id']}",
+            "kind": "overdue", "impact": "overdue_invoice", "title": t("an.special.overdue.title"),
+            "project_name": row["name"], "amount": float(row["amount"]), "days": days,
+            "label": t("an.special.overdue.action"), "note": t("an.special.overdue.item", days=days),
+            "target": url_for("dashboard.project_detail", pid=row["project_id"]) + "#invoices",
+            "project_id": row["project_id"]})
+    cold = db.execute(
+        """SELECT p.id, p.name, p.quoted_amount, p.last_activity_date,
+                  p.offer_date, p.start_date
+           FROM projects p WHERE p.company_id=? AND p.quoted_amount>0
+             AND NOT EXISTS (SELECT 1 FROM invoices i WHERE i.project_id=p.id AND i.status IN ('sent','paid'))
+           ORDER BY p.id""", (company_id,),
+    ).fetchall()
+    for row in cold:
+        activity_dates = [row[key] for key in ("last_activity_date", "offer_date", "start_date")
+                          if row[key]]
+        for table in ("work_entries", "materials", "expenses", "invoices"):
+            latest = db.execute(f"SELECT MAX(date) AS latest FROM {table} WHERE project_id=?",
+                                (row["id"],)).fetchone()["latest"]
+            if latest:
+                activity_dates.append(latest)
+        if not activity_dates:
+            continue
+        try:
+            last_activity = max(date.fromisoformat(value[:10]) for value in activity_dates)
+            days = (today - last_activity).days
+        except ValueError:
+            continue
+        if days <= 14:
+            continue
+        records.append({"id": f"cold-quote-{row['id']}", "kind": "cold",
+            "impact": "cold_quote", "title": t("an.special.cold.title"),
+            "project_name": row["name"], "amount": float(row["quoted_amount"]), "days": days,
+            "label": t("an.special.cold.action"),
+            "note": t("an.special.cold.item", days=days),
+            "target": url_for("dashboard.project_detail", pid=row["id"]),
+            "project_id": row["id"]})
+    for item in records:
+        db.execute(
+            """INSERT INTO scanner_actions
+               (company_id,finding_id,status,title,impact,amount,project_name,action_label,estimated_minutes)
+               VALUES (?,?, 'open', ?,?,?,?,?,?)
+               ON CONFLICT(company_id,finding_id) DO UPDATE SET title=excluded.title,
+               impact=excluded.impact, amount=excluded.amount, project_name=excluded.project_name,
+               action_label=excluded.action_label, estimated_minutes=excluded.estimated_minutes""",
+            (company_id, item["id"], item["title"], item["impact"], item["amount"],
+             item["project_name"], item["label"], 5),
+        )
+        status_row = db.execute("SELECT status FROM scanner_actions WHERE company_id=? AND finding_id=?",
+                                (company_id, item["id"])).fetchone()
+        item["status"] = status_row["status"]
+    db.commit()
+    return records
+
+
 @analysis_bp.route("/actions/<path:finding_id>", methods=("POST",))
 @login_required
 def update_action(finding_id):
@@ -768,6 +841,14 @@ def update_action(finding_id):
         return "Neveljaven status", 400
     db = get_db()
     company = current_company()
+    special = next((item for item in _special_scanner_actions(db, company["id"])
+                    if item["id"] == finding_id), None)
+    if special:
+        db.execute("UPDATE scanner_actions SET status=?, updated_at=CAST(CURRENT_TIMESTAMP AS TEXT) "
+                   "WHERE company_id=? AND finding_id=?",
+                   (status, company["id"], finding_id))
+        db.commit()
+        return redirect(url_for("analysis.index") + "#queue-" + special["kind"])
     finding = next((f for f in run_scan(db, company["id"]) if f.id == finding_id), None)
     if finding is None:
         return "Najdba ni več na voljo", 404
@@ -823,6 +904,10 @@ def index():
             entries.append(item)
         entries.sort(key=lambda item: item["finding"].amount, reverse=True)
         queues[impact] = entries
+    special_actions = _special_scanner_actions(db, company["id"])
+    special_open = {"overdue": [x for x in special_actions if x["kind"] == "overdue" and x["status"] == "open"],
+                    "cold": [x for x in special_actions if x["kind"] == "cold" and x["status"] == "open"]}
+    special_by_id = {x["id"]: x for x in special_actions}
     history_rows = db.execute(
         """SELECT finding_id, status, title, impact, amount, project_name,
                   action_label, estimated_minutes, updated_at
@@ -834,9 +919,11 @@ def index():
     for row in history_rows:
         item = dict(row)
         item["finding"] = current_by_id.get(item["finding_id"])
+        item["special"] = special_by_id.get(item["finding_id"])
         item["title"] = (t(item["finding"].title_key) if item["finding"]
-                         else _localized_scanner_title(item["title"]))
-        item["action_label"] = _localized_stored_action_label(item["action_label"])
+                         else (item["special"]["title"] if item["special"] else _localized_scanner_title(item["title"])))
+        item["action_label"] = (item["special"]["label"] if item["special"]
+                                else _localized_stored_action_label(item["action_label"]))
         history.append(item)
 
     findings = all_f
@@ -855,6 +942,8 @@ def index():
         billing_today_total=billing_today_total,
         billing_today_count=billing_today_count,
         billing_today_minutes=billing_today_minutes,
+        special_open=special_open,
+        special_totals={kind: sum(x["amount"] for x in entries) for kind, entries in special_open.items()},
     )
 
 @analysis_bp.route("/export")

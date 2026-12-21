@@ -39,6 +39,8 @@ CREATE TABLE IF NOT EXISTS projects (
     estimated_material_cost REAL NOT NULL DEFAULT 0,
     start_date TEXT,
     end_date TEXT,
+    offer_date TEXT,
+    last_activity_date TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 

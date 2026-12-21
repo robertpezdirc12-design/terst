@@ -125,6 +125,8 @@ def init_db():
         # Idempotent migrations for databases created before document storage and invoice due dates.
         db.execute("ALTER TABLE documents ADD COLUMN IF NOT EXISTS content BYTEA")
         db.execute("ALTER TABLE invoices ADD COLUMN IF NOT EXISTS due_date TEXT")
+        db.execute("ALTER TABLE projects ADD COLUMN IF NOT EXISTS offer_date TEXT")
+        db.execute("ALTER TABLE projects ADD COLUMN IF NOT EXISTS last_activity_date TEXT")
         db.execute("ALTER TABLE companies ADD COLUMN IF NOT EXISTS sample_data INTEGER NOT NULL DEFAULT 0")
         db.execute("""UPDATE companies SET sample_data=1 WHERE owner_id IN
                     (SELECT id FROM users WHERE email='demo@marginradar.si')""")
@@ -133,6 +135,11 @@ def init_db():
         columns = {row["name"] for row in db.execute("PRAGMA table_info(documents)")}
         if "content" not in columns:
             db.execute("ALTER TABLE documents ADD COLUMN content BLOB")
+        project_columns = {row["name"] for row in db.execute("PRAGMA table_info(projects)")}
+        if "offer_date" not in project_columns:
+            db.execute("ALTER TABLE projects ADD COLUMN offer_date TEXT")
+        if "last_activity_date" not in project_columns:
+            db.execute("ALTER TABLE projects ADD COLUMN last_activity_date TEXT")
         invoice_columns = {row["name"] for row in db.execute("PRAGMA table_info(invoices)")}
         if "due_date" not in invoice_columns:
             db.execute("ALTER TABLE invoices ADD COLUMN due_date TEXT")

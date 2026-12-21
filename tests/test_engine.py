@@ -137,7 +137,7 @@ def test_summary_kpis(db, seeded):
     s = summary(db, seeded)
     assert s["revenue"] > 0
     assert s["costs"] > 0
-    assert s["project_count"] == 10
+    assert s["project_count"] == 12  # includes two isolated cold-offer demo examples
     assert s["recoverable"] is None
     assert s["actual_loss"] >= 0 and s["unbilled_potential"] >= 0
     # profit = revenue - costs
