@@ -16,6 +16,7 @@ from flask import (Blueprint, current_app, flash, g, redirect, render_template,
 from .auth import admin_required, login_required
 from .db import get_db
 from .engine import all_projects, project_costs, run_scan, summary
+from .i18n import translate
 
 main_bp = Blueprint("main", __name__)
 dashboard_bp = Blueprint("dashboard", __name__)
@@ -621,6 +622,59 @@ def entry_delete(table, eid):
 
 # ---------------------------------------------------------------- analysis
 
+def _scanner_action(finding):
+    """Phase-one guidance; this metadata never changes scanner calculations."""
+    if finding.impact == "unbilled":
+        if finding.category == "materials":
+            label, minutes, section = "Dodaj material na račun", 5, "materials"
+        else:
+            label, minutes, section = "Dodaj ure na račun", 5, "invoices"
+    elif finding.impact == "actual_loss":
+        label, minutes, section = "Preveri stroške projekta", 15, "expenses"
+    elif finding.category == "trend":
+        label, minutes, section = "Preglej trend marže", 15, "project-findings"
+    elif finding.project_id:
+        label, minutes, section = "Preveri projektne podatke", 15, "project-findings"
+    else:
+        label, minutes, section = "Preglej opozorilo", 5, "project-findings"
+
+    if finding.project_id:
+        target = url_for("dashboard.project_detail", pid=finding.project_id) + "#" + section
+    else:
+        target = url_for("analysis.index") + "#f-" + finding.id
+    return {"label": label, "minutes": minutes, "target": target,
+            "title": translate("sl")(finding.title_key)}
+
+
+@analysis_bp.route("/actions/<path:finding_id>", methods=("POST",))
+@login_required
+def update_action(finding_id):
+    status = request.form.get("status", "")
+    if status not in ("open", "completed", "skipped"):
+        return "Neveljaven status", 400
+    db = get_db()
+    company = current_company()
+    finding = next((f for f in run_scan(db, company["id"]) if f.id == finding_id), None)
+    if finding is None:
+        return "Najdba ni več na voljo", 404
+    action = _scanner_action(finding)
+    db.execute(
+        """INSERT INTO scanner_actions
+           (company_id, finding_id, status, title, impact, amount, project_name,
+            action_label, estimated_minutes)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(company_id, finding_id) DO UPDATE SET
+             status=excluded.status, title=excluded.title, impact=excluded.impact,
+             amount=excluded.amount, project_name=excluded.project_name,
+             action_label=excluded.action_label, estimated_minutes=excluded.estimated_minutes,
+             updated_at=CAST(CURRENT_TIMESTAMP AS TEXT)""",
+        (company["id"], finding.id, status, action["title"], finding.impact,
+         finding.amount, finding.project_name, action["label"], action["minutes"]),
+    )
+    db.commit()
+    return redirect(url_for("analysis.index") + "#action-" + finding.id)
+
+
 @analysis_bp.route("/")
 @login_required
 def index():
@@ -632,6 +686,51 @@ def index():
     actual_loss = sum(f.amount for f in all_f if f.impact == "actual_loss")
     unbilled_potential = sum(f.amount for f in all_f if f.impact == "unbilled")
     risk_count = sum(1 for f in all_f if f.impact == "risk")
+    # Store the latest finding snapshot beside its status.  Re-scans refresh
+    # descriptive data but deliberately preserve open/completed/skipped state.
+    states = {}
+    for finding in all_f:
+        action = _scanner_action(finding)
+        db.execute(
+            """INSERT INTO scanner_actions
+               (company_id, finding_id, status, title, impact, amount, project_name,
+                action_label, estimated_minutes)
+               VALUES (?, ?, 'open', ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(company_id, finding_id) DO UPDATE SET
+                 title=excluded.title, impact=excluded.impact, amount=excluded.amount,
+                 project_name=excluded.project_name, action_label=excluded.action_label,
+                 estimated_minutes=excluded.estimated_minutes""",
+            (company["id"], finding.id, action["title"], finding.impact,
+             finding.amount, finding.project_name, action["label"], action["minutes"]),
+        )
+        states[finding.id] = action
+    db.commit()
+    for row in db.execute(
+        "SELECT finding_id, status FROM scanner_actions WHERE company_id=?",
+        (company["id"],),
+    ).fetchall():
+        states.setdefault(row["finding_id"], {})["status"] = row["status"]
+    current_by_id = {f.id: f for f in all_f}
+    queues = {}
+    for impact in ("actual_loss", "unbilled", "risk"):
+        entries = []
+        for finding in all_f:
+            if finding.impact != impact or states.get(finding.id, {}).get("status", "open") != "open":
+                continue
+            item = {"finding": finding, **states[finding.id]}
+            entries.append(item)
+        entries.sort(key=lambda item: item["finding"].amount, reverse=True)
+        queues[impact] = entries
+    history_rows = db.execute(
+        """SELECT finding_id, status, title, impact, amount, project_name,
+                  action_label, estimated_minutes, updated_at
+           FROM scanner_actions WHERE company_id=? AND status IN ('completed','skipped')
+           ORDER BY updated_at DESC, id DESC""",
+        (company["id"],),
+    ).fetchall()
+    history = [{**dict(row), "finding": current_by_id.get(row["finding_id"])}
+               for row in history_rows]
+
     findings = all_f
     sev = request.args.get("severity")
     if sev in ("critical", "warning", "info"):
@@ -643,7 +742,8 @@ def index():
         "analysis/index.html", findings=findings, crit=crit, warn=warn,
         actual_loss=actual_loss, unbilled_potential=unbilled_potential,
         risk_count=risk_count, scanned_at=scanned_at,
-        severity=sev or "", company=company,
+        severity=sev or "", company=company, action_queues=queues,
+        action_history=history, action_states=states,
     )
 
 @analysis_bp.route("/export")

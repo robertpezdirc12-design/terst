@@ -85,7 +85,15 @@ def create_app(test_config=None):
 
         return pattern.sub(convert, str(value))
 
+    def sl_number(value, decimals=0):
+        try:
+            rendered = f"{float(value):,.{int(decimals)}f}"
+        except (TypeError, ValueError, OverflowError):
+            return value
+        return rendered.replace(",", "\u0000").replace(".", ",").replace("\u0000", ".")
+
     app.add_template_filter(local_number, "fmt_number")
+    app.add_template_filter(sl_number, "fmt_sl_number")
     app.add_template_filter(localize_text_numbers, "fmt_text_numbers")
     app.add_template_filter(local_date, "fmt_date")
     app.add_template_filter(local_month, "fmt_month")
