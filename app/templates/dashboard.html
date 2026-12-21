@@ -51,8 +51,8 @@
 
 <a class="card billing-summary mt" href="{{ url_for('analysis.index') }}" aria-label="Odpri skenirnik za ukrepe za obračun">
   <div>
-    <div class="card-title">Za obračun danes</div>
-    <div class="faint">{{ billing_today_count }} odprtih ukrepov</div>
+    <div class="card-title">{{ t('billing.today.title') }}</div>
+    <div class="faint">{{ t('billing.today.open_actions', count=billing_today_count) }}</div>
     <div class="faint">{{ t('billing.today.explanation') }}</div>
   </div>
   <strong class="billing-summary-total">{{ billing_today_total|fmt_sl_number(0) }} €</strong>

@@ -60,7 +60,7 @@ def test_today_billing_card_tracks_open_unbilled_actions_and_reopen(seeded_clien
 
 
 def test_dashboard_shows_open_billing_total_and_links_to_scanner(seeded_client):
-    response = seeded_client.get("/dashboard/")
+    response = seeded_client.get("/dashboard/?lang=sl")
     assert response.status_code == 200
     body = response.get_data(as_text=True)
     assert "Za obračun danes" in body
