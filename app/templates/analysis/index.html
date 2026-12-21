@@ -80,7 +80,7 @@
     <section class="action-queue special-queue" id="queue-{{ kind }}" aria-label="{{ t('an.special.' + kind + '.title') }}">
       <h2>{{ t('an.special.' + kind + '.title') }} <span class="action-count">{{ group|length }}</span></h2>
       <p class="faint">{{ t('an.special.' + kind + '.explanation') }}</p>
-      <div class="special-total">{{ special_totals[kind]|fmt_number(0) }} €</div>
+      <div class="special-total">{{ t('an.special.' + kind + '.total', amount=special_totals[kind]|fmt_number(0)) }}</div>
       {% for item in group %}
       <article class="action-item" id="action-{{ item.id }}">
         <div class="action-item-copy"><strong>{{ item.project_name }}</strong>

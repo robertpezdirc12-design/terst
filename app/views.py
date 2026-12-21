@@ -813,8 +813,9 @@ def _special_scanner_actions(db, company_id):
             "project_name": row["name"], "amount": float(row["quoted_amount"]), "days": days,
             "label": t("an.special.cold.action"),
             "note": t("an.special.cold.item", days=days),
-            "target": url_for("dashboard.project_detail", pid=row["id"]),
+            "target": url_for("dashboard.project_detail", pid=row["id"]) + "#quote",
             "project_id": row["id"]})
+    records.sort(key=lambda item: item["days"], reverse=True)
     for item in records:
         db.execute(
             """INSERT INTO scanner_actions

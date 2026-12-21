@@ -30,11 +30,16 @@ def test_followup_queues_are_separate_from_existing_totals(seeded_client):
     assert "11 odprtih ukrepov" in body
     assert 'id="queue-overdue"' in body and 'id="queue-cold"' in body
     assert 'href="/dashboard/projects/3#invoices"' in body
-    assert 'href="/dashboard/projects/11"' in body
+    assert 'href="/dashboard/projects/11#quote"' in body
     assert "value=\"completed\"" in body and "value=\"skipped\"" in body
-    # The additions have their own totals, and are not folded into the existing KPIs.
-    assert "1,400 €" in body or "1.400 €" in body
-    assert "1,450 €" in body or "1.450 €" in body
+    assert "Zapadlo za izterjavo: 10.600 €" in body
+    assert "Vrednost čakajočih ponudb: 3.650 €" in body
+    assert "Pošlji opomnik stranki" in body
+    assert "Pokliči stranko glede ponudbe" in body
+    cold_start = body.index('id="queue-cold"')
+    assert body.index("Offer follow-up — office refresh", cold_start) < body.index(
+        "Offer follow-up — warehouse lighting", cold_start
+    )
 
 
 def test_followup_status_is_persistent_and_reopenable(seeded_client):
@@ -89,13 +94,18 @@ def test_english_scanner_formats_thousands_with_commas(seeded_client):
     assert "Actual loss" in body
     assert "2,000.00 €" in body
     assert "2,965 €" in body
-    assert "Overdue by" in body
-    assert "Waiting" in body
+    assert "Overdue to collect: 10,600 €" in body
+    assert "Value of waiting quotes: 3,650 €" in body
+    assert "Send a payment reminder" in body
+    assert "Call the customer about the quote" in body
+    cold_start = body.index('id="queue-cold"')
+    assert body.index("Offer follow-up — office refresh", cold_start) < body.index(
+        "Offer follow-up — warehouse lighting", cold_start
+    )
 
 
 def test_offer_with_recent_activity_is_not_cold(seeded_client):
     company_id, _ = _company_and_projects(seeded_client)
-    today = date.today().isoformat()
     stale_offer = (date.today() - timedelta(days=40)).isoformat()
     recent_activity = (date.today() - timedelta(days=14)).isoformat()
     with seeded_client.application.app_context():
