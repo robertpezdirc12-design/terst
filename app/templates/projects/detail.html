@@ -42,7 +42,7 @@
 </div>
 
 {% if findings %}
-<div class="card mt">
+<div class="card mt" id="project-findings">
   <div class="card-title">⚠ {{ t('an.findings') }} ({{ findings|length }})</div>
   {% for f in findings %}
   <div class="finding" style="margin-bottom:10px">
@@ -64,7 +64,7 @@
 {% endif %}
 
 {# ---- work log ---- #}
-<div class="card mt">
+<div class="card mt" id="worklog">
   <div class="card-title">{{ t('proj.worklog') }}
     <span class="faint">{{ calc.hours|fmt_number(1) }} h · {{ calc.labor|fmt_number(0) }} €</span>
   </div>
@@ -119,7 +119,7 @@
 </div>
 
 {# ---- materials ---- #}
-<div class="card mt">
+<div class="card mt" id="materials">
   <div class="card-title">{{ t('proj.materials') }}
     <span class="faint">{{ calc.materials|fmt_number(0) }} € · {{ t('proj.est_materials') }} {{ project['estimated_material_cost']|fmt_number(0) }} €</span>
   </div>
@@ -170,7 +170,7 @@
 
 <div class="grid grid-2 mt">
   {# ---- expenses ---- #}
-  <div class="card">
+  <div class="card" id="expenses">
     <div class="card-title">{{ t('proj.expenses') }} <span class="faint">{{ calc.expenses|fmt_number(0) }} €</span></div>
     <table>
       <thead><tr><th>{{ t('proj.date') }}</th><th>{{ t('proj.category') }}</th>
@@ -218,7 +218,7 @@
   </div>
 
   {# ---- invoices ---- #}
-  <div class="card">
+  <div class="card" id="invoices">
     <div class="card-title">{{ t('proj.invoices') }} <span class="faint">{{ calc.invoiced|fmt_number(0) }} €</span></div>
     <table>
       <thead><tr><th>{{ t('proj.number') }}</th><th>{{ t('proj.date') }}</th>

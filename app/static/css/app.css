@@ -289,6 +289,20 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 .sev-chip .n { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px;
   border-radius: 999px; background: var(--bg); font-size: 11px; margin-left: 6px; }
 
+.action-queues { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
+.action-queue { min-width: 0; padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
+.action-queue h2 { margin: 0 0 10px; font-size: 15px; }
+.action-count { display: inline-grid; place-items: center; min-width: 22px; height: 22px; border-radius: 999px; padding: 0 6px; background: var(--bg-soft); color: var(--muted); font-size: 12px; }
+.action-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: start; padding: 12px 0; border-top: 1px solid var(--border); min-width: 0; }
+.action-item-copy { display: flex; flex-direction: column; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.action-meta { display: block; margin-top: 4px; color: var(--faint); font-size: 12px; }
+.action-amount { font-size: 13px; font-weight: 700; white-space: nowrap; }
+.action-link { grid-column: 1 / 2; justify-self: start; }
+.action-buttons { grid-column: 1 / -1; display: flex; gap: 6px; flex-wrap: wrap; }
+.finding-action { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 12px 0; padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); overflow-wrap: anywhere; }
+.history-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+.action-buttons button, .action-item .btn, .history-row .btn { min-height: 36px; }
+
 /* ---------- misc ---------- */
 .progress { height: 8px; background: var(--bg-soft); border-radius: 999px; overflow: hidden; }
 .progress > i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); border-radius: 999px; }
@@ -367,7 +381,21 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
   .finding-amount { text-align: left; }
   .flash-wrap { padding: 12px 14px 0; }
 }
+@media (max-width: 700px) {
+  .action-queues { grid-template-columns: 1fr; }
+  .action-queue { padding: 12px; }
+  .history-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .history-row form { grid-column: 1 / -1; }
+}
 @media (max-width: 520px) {
   .grid-3, .grid-kpi, .grid-4 { grid-template-columns: 1fr; }
   .landing-hero { padding: 40px 16px 30px; }
+  .action-item { grid-template-columns: minmax(0, 1fr); }
+  .action-amount { grid-row: 2; }
+  .action-link, .action-buttons { grid-column: 1; }
+  .action-buttons .btn { flex: 1 1 auto; }
+  .finding-action { align-items: stretch; }
+  .finding-action > .btn { width: fit-content; }
+  .history-row { grid-template-columns: minmax(0, 1fr); }
+  .history-row > .badge { justify-self: start; }
 }
